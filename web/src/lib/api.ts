@@ -75,6 +75,12 @@ export async function overrideZone(
   });
 }
 
+export async function deleteZone(id: string) {
+  return apiFetch<{ status: string; id: string }>(`/api/v1/admin/zones/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function createCustomZone(payload: {
   name: string;
   alert_tier: 'CRITICAL' | 'ADVISORY';
