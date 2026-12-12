@@ -3,6 +3,7 @@
 .env.local
 .env.*.local
 *firebase-adminsdk*.json
+.DS_Store
 
 # Node / TypeScript (backend & web)
 node_modules/
