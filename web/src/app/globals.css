@@ -17,6 +17,10 @@ body {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
+.dark-osm-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+}
+
 @keyframes sosPulse {
   0% {
     transform: scale(0.9);
