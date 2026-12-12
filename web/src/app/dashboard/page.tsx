@@ -1,23 +1,28 @@
 'use client';
 
 import {
-  Activity,
   Layers,
   LogOut,
   Megaphone,
   ShieldAlert,
   Siren,
   SlidersHorizontal,
+  Trash2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertToastStack, playDashboardChime, ToastNotice } from '@/components/AlertToast';
 import { BreachSosFeed } from '@/components/BreachSosFeed';
 import { BroadcastComposer } from '@/components/BroadcastComposer';
 import { DemoController } from '@/components/DemoController';
+import { FeedHealthPopover } from '@/components/FeedHealthPopover';
 import { ZoneOverrideModal } from '@/components/ZoneOverrideModal';
 import {
   clearSession,
+  deleteZone,
   fetchBreaches,
   fetchOverview,
   fetchSosIncidents,
@@ -55,6 +60,10 @@ export default function DashboardPage() {
   const [broadcastOpen, setBroadcastOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [offlineFallback, setOfflineFallback] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [toasts, setToasts] = useState<ToastNotice[]>([]);
+  const soundRef = useRef(true);
+  soundRef.current = soundEnabled;
 
   const t = WEB_COPY[locale];
   const isAdmin = user?.role === 'BPBD_ADMIN';
@@ -90,10 +99,38 @@ export default function DashboardPage() {
   useDashboardSocket(
     {
       onBreachNew: () => void loadAll(),
-      onSosCreated: () => void loadAll(),
+      onSosCreated: (raw) => {
+        const p = raw as { id?: string; hazard_name?: string; lat?: number; lng?: number };
+        if (soundRef.current) playDashboardChime();
+        setToasts((prev) => [
+          {
+            id: p.id ?? String(Date.now()),
+            kind: 'SOS',
+            title: '🆘 SINYAL SOS BARU',
+            body: p.hazard_name ? `Lokasi dekat ${p.hazard_name}` : 'Sinyal darurat baru diterima.',
+            lat: p.lat,
+            lng: p.lng,
+          },
+          ...prev.slice(0, 3),
+        ]);
+        void loadAll();
+      },
       onSosUpdated: () => void loadAll(),
       onZoneUpdated: () => void loadAll(),
-      onBroadcastSent: () => void loadAll(),
+      onBroadcastSent: (raw) => {
+        const p = raw as { id?: string; title_id?: string; body_id?: string };
+        if (soundRef.current) playDashboardChime();
+        setToasts((prev) => [
+          {
+            id: p.id ?? String(Date.now()),
+            kind: 'BROADCAST',
+            title: p.title_id ?? 'Siaran Darurat Dikirim',
+            body: p.body_id ?? '',
+          },
+          ...prev.slice(0, 3),
+        ]);
+        void loadAll();
+      },
     },
     Boolean(user),
   );
@@ -148,13 +185,18 @@ export default function DashboardPage() {
           <span className="px-2.5 py-1 rounded-md bg-red-950/60 border border-red-700/50 text-rose-300">
             🆘 {openSosCount} {t.openSos}
           </span>
-          <span className="px-2.5 py-1 rounded-md bg-emerald-950/60 border border-emerald-700/50 text-emerald-300 flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5" />
-            {offlineFallback ? 'PREVIEW' : 'LIVE'}
-          </span>
+          <FeedHealthPopover overview={overview} offlineFallback={offlineFallback} />
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((v) => !v)}
+            className="p-1.5 rounded-lg bg-elevated border border-borderline text-slate-300 hover:text-white"
+            title={soundEnabled ? 'Mute SOS Chime' : 'Enable SOS Chime'}
+          >
+            {soundEnabled ? <Volume2 className="w-4 h-4 text-accent" /> : <VolumeX className="w-4 h-4" />}
+          </button>
           <button
             type="button"
             onClick={() => setShowWms((v) => !v)}
@@ -267,14 +309,28 @@ export default function DashboardPage() {
               </div>
 
               {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setOverrideModalZone(selectedZone)}
-                  className="w-full py-2.5 rounded-lg bg-elevated hover:bg-slate-700 border border-borderline text-xs font-semibold text-accent flex items-center justify-center gap-2"
-                >
-                  <SlidersHorizontal className="w-4 h-4" />
-                  {t.overrideRadius}
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setOverrideModalZone(selectedZone)}
+                    className="w-full py-2.5 rounded-lg bg-elevated hover:bg-slate-700 border border-borderline text-xs font-semibold text-accent flex items-center justify-center gap-2"
+                  >
+                    <SlidersHorizontal className="w-4 h-4" />
+                    {t.overrideRadius}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteZone(selectedZone.id);
+                      setSelectedZone(null);
+                      await loadAll();
+                    }}
+                    className="w-full py-2.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 border border-red-700/50 text-xs font-semibold text-red-300 flex items-center justify-center gap-2"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    {locale === 'id' ? 'Nonaktifkan / Hapus Zona' : 'Deactivate Zone'}
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -360,6 +416,12 @@ export default function DashboardPage() {
         open={broadcastOpen}
         onClose={() => setBroadcastOpen(false)}
         onSent={() => void loadAll()}
+      />
+
+      <AlertToastStack
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))}
+        onInspectCoords={(lat, lng) => setFocusCoords([lat, lng])}
       />
     </div>
   );
