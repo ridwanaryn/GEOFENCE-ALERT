@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
@@ -53,11 +54,17 @@ class _SosScreenState extends State<SosScreen> {
     final t = AppStrings(widget.locale);
     final deviceId = await widget.storage.getOrCreateDeviceId();
     final profile = await widget.storage.getSosProfile();
+    int? batteryPct;
+    try {
+      batteryPct = await Battery().batteryLevel;
+    } catch (_) {
+      batteryPct = null;
+    }
     final payload = {
       'device_id': deviceId,
       'lat': widget.currentPos.lat,
       'lng': widget.currentPos.lng,
-      'battery_pct': 78,
+      'battery_pct': batteryPct,
       'hazard_zone_id': widget.nearestZone?.id,
       'sos_profile': profile.isNotEmpty ? profile.toJson() : null,
       'is_simulated': false,
