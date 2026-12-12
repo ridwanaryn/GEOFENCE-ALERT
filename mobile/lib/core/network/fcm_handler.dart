@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../network/api_client.dart';
 import '../storage/local_database.dart';
@@ -34,6 +34,7 @@ class FcmHandler {
     required Future<void> Function() onZoneSync,
     required void Function(ManualBroadcastMessage msg) onManualBroadcast,
   }) async {
+    if (kIsWeb) return;
     try {
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission(alert: true, sound: true, criticalAlert: true);
@@ -47,7 +48,7 @@ class FcmHandler {
               body: jsonEncode({
                 'device_id': deviceId,
                 'fcm_token': token,
-                'platform': Platform.isIOS ? 'ios' : 'android',
+                'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
                 'locale': locale,
               }),
             )

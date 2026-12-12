@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class AlarmService {
@@ -7,6 +8,7 @@ class AlarmService {
     required String hazardName,
     required String levelLabel,
   }) async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod('triggerCriticalSiren', {
         'hazardName': hazardName,
@@ -14,18 +16,24 @@ class AlarmService {
       });
     } on MissingPluginException {
       // Safe no-op in widget/unit test or unsupported desktop host
+    } on PlatformException {
+      // Safe no-op on platforms without native bridge
     }
   }
 
   Future<void> stopSiren() async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod('stopSiren');
-    } on MissingPluginException {}
+    } on MissingPluginException {
+    } on PlatformException {}
   }
 
   Future<void> testAlarmSound() async {
+    if (kIsWeb) return;
     try {
       await _channel.invokeMethod('testAlarmSound');
-    } on MissingPluginException {}
+    } on MissingPluginException {
+    } on PlatformException {}
   }
 }
