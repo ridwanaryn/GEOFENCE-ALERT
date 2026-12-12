@@ -57,9 +57,10 @@ export default function HazardMap({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
+      className: 'dark-osm-tiles',
     }).addTo(map);
 
     zonesLayerRef.current = L.layerGroup().addTo(map);
@@ -69,6 +70,10 @@ export default function HazardMap({
     return () => {
       map.remove();
       mapRef.current = null;
+      zonesLayerRef.current = null;
+      incidentsLayerRef.current = null;
+      wmsLayerRef.current = null;
+      drawControlRef.current = null;
     };
   }, []);
 
@@ -95,50 +100,67 @@ export default function HazardMap({
     const map = mapRef.current;
     if (!map) return;
 
-    if (isAdmin && !drawControlRef.current) {
-      const drawnItems = new L.FeatureGroup().addTo(map);
-      const control = new L.Control.Draw({
-        edit: { featureGroup: drawnItems, edit: false, remove: false },
-        draw: {
-          polyline: false,
-          rectangle: false,
-          marker: false,
-          circlemarker: false,
-          circle: { shapeOptions: { color: '#DC2626', fillOpacity: 0.2 } },
-          polygon: { shapeOptions: { color: '#DC2626', fillOpacity: 0.2 } },
-        },
-      });
-      map.addControl(control);
-      drawControlRef.current = control;
-
-      map.on(L.Draw.Event.CREATED, (ev: unknown) => {
-        const e = ev as { layerType: string; layer: L.Circle | L.Polygon };
-        if (e.layerType === 'circle') {
-          const circle = e.layer as L.Circle;
-          const center = circle.getLatLng();
-          onDrawCreated({
-            kind: 'circle',
-            lat: center.lat,
-            lng: center.lng,
-            radiusM: Math.round(circle.getRadius()),
-            polygon: null,
-          });
-        } else if (e.layerType === 'polygon') {
-          const poly = e.layer as L.Polygon;
-          const latLngs = (poly.getLatLngs()[0] as L.LatLng[]) ?? [];
-          const ring = latLngs.map((pt) => [pt.lng, pt.lat]);
-          if (ring.length > 0) ring.push(ring[0]);
-          const center = poly.getBounds().getCenter();
-          onDrawCreated({
-            kind: 'polygon',
-            lat: center.lat,
-            lng: center.lng,
-            radiusM: 0,
-            polygon: { type: 'Polygon', coordinates: [ring] },
-          });
-        }
-      });
+    if (!isAdmin) {
+      if (drawControlRef.current) {
+        map.removeControl(drawControlRef.current);
+        drawControlRef.current = null;
+      }
+      return;
     }
+
+    const drawnItems = new L.FeatureGroup().addTo(map);
+    const control = new L.Control.Draw({
+      edit: { featureGroup: drawnItems, edit: false, remove: false },
+      draw: {
+        polyline: false,
+        rectangle: false,
+        marker: false,
+        circlemarker: false,
+        circle: { shapeOptions: { color: '#DC2626', fillOpacity: 0.2 } },
+        polygon: { shapeOptions: { color: '#DC2626', fillOpacity: 0.2 } },
+      },
+    });
+    map.addControl(control);
+    drawControlRef.current = control;
+
+    const handleCreated = (ev: unknown) => {
+      const e = ev as { layerType: string; layer: L.Circle | L.Polygon };
+      if (e.layerType === 'circle') {
+        const circle = e.layer as L.Circle;
+        const center = circle.getLatLng();
+        onDrawCreated({
+          kind: 'circle',
+          lat: center.lat,
+          lng: center.lng,
+          radiusM: Math.round(circle.getRadius()),
+          polygon: null,
+        });
+      } else if (e.layerType === 'polygon') {
+        const poly = e.layer as L.Polygon;
+        const latLngs = (poly.getLatLngs()[0] as L.LatLng[]) ?? [];
+        const ring = latLngs.map((pt) => [pt.lng, pt.lat]);
+        if (ring.length > 0) ring.push(ring[0]);
+        const center = poly.getBounds().getCenter();
+        onDrawCreated({
+          kind: 'polygon',
+          lat: center.lat,
+          lng: center.lng,
+          radiusM: 0,
+          polygon: { type: 'Polygon', coordinates: [ring] },
+        });
+      }
+    };
+
+    map.on(L.Draw.Event.CREATED, handleCreated);
+
+    return () => {
+      map.off(L.Draw.Event.CREATED, handleCreated);
+      if (drawControlRef.current) {
+        map.removeControl(drawControlRef.current);
+        drawControlRef.current = null;
+      }
+      map.removeLayer(drawnItems);
+    };
   }, [isAdmin, onDrawCreated]);
 
   useEffect(() => {
