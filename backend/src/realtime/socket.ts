@@ -1,6 +1,26 @@
-/**
- * Socket.IO realtime gateway for BPBD & Volunteer Web Dashboard.
- * Events: breach:new, sos:created, sos:updated, zone:updated, broadcast:sent
- * TODO (EXECUTION.md Phase 2): Attach Socket.IO server to Fastify HTTP server.
- */
-export function emitDashboardEvent(_event: string, _payload: unknown): void {}
+import type { Server as HttpServer } from 'node:http';
+import { Server as SocketIOServer } from 'socket.io';
+
+export interface RealtimeHub {
+  emit(event: 'breach:new' | 'sos:created' | 'sos:updated' | 'zone:updated' | 'broadcast:sent', payload: unknown): void;
+  close(): Promise<void>;
+}
+
+export function attachSocketHub(httpServer: HttpServer): RealtimeHub {
+  const io = new SocketIOServer(httpServer, {
+    cors: { origin: true, credentials: true },
+  });
+
+  io.on('connection', (socket) => {
+    socket.emit('connected', { timestamp: new Date().toISOString() });
+  });
+
+  return {
+    emit(event, payload) {
+      io.emit(event, payload);
+    },
+    async close() {
+      await io.close();
+    },
+  };
+}
