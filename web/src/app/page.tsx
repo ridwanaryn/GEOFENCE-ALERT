@@ -1,11 +1,20 @@
-import Link from 'next/link';
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { getStoredSession } from '@/lib/api';
 
 export default function HomePage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const { token } = getStoredSession();
+    router.replace(token ? '/dashboard' : '/login');
+  }, [router]);
+
   return (
-    <main style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
-      <h1>GEOFENCE-ALERT · BPBD &amp; Volunteer Portal</h1>
-      <p>Base repository scaffold ready. See EXECUTION.md Phase 6.</p>
-      <Link href="/login">Go to Login</Link>
+    <main className="min-h-screen flex items-center justify-center bg-canvas text-slate-400 text-sm">
+      Memuat Pusat Kendali BPBD...
     </main>
   );
 }
