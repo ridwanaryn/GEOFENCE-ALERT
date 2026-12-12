@@ -1,0 +1,14 @@
+{
+  "@@locale": "id",
+  "appTitle": "GEOFENCE-ALERT",
+  "safeStatusPill": "AMAN · Pemantauan Aktif",
+  "advisoryBanner": "WASPADA · Anda berada di zona rawan",
+  "criticalTakeoverTitle": "BAHAYA KRITIS · SEGERA MENJAUH",
+  "slideToSilence": "Geser untuk matikan sirine",
+  "guidelinesCta": "Panduan Keselamatan Badan Geologi",
+  "sosButton": "KIRIM SOS DARURAT",
+  "sosCountdown": "Mengirim SOS dalam 3 detik... Ketuk untuk batal",
+  "offlineOutboxNotice": "Tersimpan Offline · Akan dikirim saat sinyal kembali",
+  "backgroundGpsPrompt": "Izinkan lokasi \"Selalu Izinkan\" agar peringatan berbunyi meski layar mati.",
+  "silentModeBypassPrompt": "Izinkan alarm darurat berbunyi meski ponsel dalam mode Senyap / Jangan Ganggu."
+}

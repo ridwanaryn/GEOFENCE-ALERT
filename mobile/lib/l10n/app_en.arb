@@ -1,0 +1,14 @@
+{
+  "@@locale": "en",
+  "appTitle": "GEOFENCE-ALERT",
+  "safeStatusPill": "SAFE · Monitoring Active",
+  "advisoryBanner": "ADVISORY · You are in a hazard-prone zone",
+  "criticalTakeoverTitle": "CRITICAL DANGER · EVACUATE ZONE",
+  "slideToSilence": "Slide to silence siren",
+  "guidelinesCta": "Badan Geologi Safety Guidelines",
+  "sosButton": "SEND EMERGENCY SOS",
+  "sosCountdown": "Sending SOS in 3s... Tap to cancel",
+  "offlineOutboxNotice": "Saved Offline · Will send when signal returns",
+  "backgroundGpsPrompt": "Allow \"Always\" location so alarms trigger even when screen is off.",
+  "silentModeBypassPrompt": "Allow emergency alarms to sound even in Silent / Do Not Disturb mode."
+}
