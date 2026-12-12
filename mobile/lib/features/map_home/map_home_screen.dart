@@ -9,6 +9,7 @@ import '../../core/geofence/geofence_engine.dart';
 import '../../core/location/location_provider.dart';
 import '../../core/models/hazard_models.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/fcm_handler.dart';
 import '../../core/storage/local_database.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
@@ -50,12 +51,19 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   bool _showWms = false;
   bool _isOffline = false;
   bool _takeoverOpen = false;
+  bool _highLandslide = false;
+  GeoCoordinate? _lastGeohazardCheckPos;
+  DateTime? _silencedUntil;
+  String _silenceCountdown = '';
+  Timer? _countdownTimer;
+  late final FcmHandler _fcmHandler;
   StreamSubscription<GeoCoordinate>? _posSub;
   StreamSubscription<List<ConnectivityResult>>? _connSub;
 
   @override
   void initState() {
     super.initState();
+    _fcmHandler = FcmHandler(storage: widget.storage, apiClient: widget.apiClient);
     _initData();
   }
 
@@ -77,7 +85,50 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
       if (online) widget.apiClient.flushOutbox();
     });
 
+    await _fcmHandler.initialize(
+      locale: widget.locale,
+      onZoneSync: () async {
+        final synced = await widget.apiClient.syncSnapshot();
+        if (mounted) setState(() => _zones = synced);
+      },
+      onManualBroadcast: (msg) {
+        if (!mounted) return;
+        final isId = widget.locale == 'id';
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(isId ? msg.titleId : msg.titleEn),
+            content: Text(isId ? msg.bodyId : msg.bodyEn),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+            ],
+          ),
+        );
+      },
+    );
+
     _bindLocationStream();
+  }
+
+  void _startSilenceCountdown(DateTime until) {
+    _countdownTimer?.cancel();
+    setState(() => _silencedUntil = until);
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final remaining = until.difference(DateTime.now());
+      if (remaining.isNegative) {
+        _countdownTimer?.cancel();
+        if (mounted) {
+          setState(() {
+            _silencedUntil = null;
+            _silenceCountdown = '';
+          });
+        }
+        return;
+      }
+      final mins = remaining.inMinutes.toString().padLeft(2, '0');
+      final secs = (remaining.inSeconds % 60).toString().padLeft(2, '0');
+      if (mounted) setState(() => _silenceCountdown = '$mins:$secs');
+    });
   }
 
   void _bindLocationStream() {
@@ -89,7 +140,28 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   }
 
   Future<void> _handlePosition(GeoCoordinate pt, {bool highLandslide = false}) async {
-    final result = _engine.evaluate(pt, _zones, staticHighLandslide: highLandslide);
+    var landslideFlag = highLandslide || _highLandslide;
+    if (!highLandslide &&
+        !_demoMode &&
+        (_lastGeohazardCheckPos == null ||
+            GeofenceEngine.haversineMeters(
+                  _lastGeohazardCheckPos!.lat,
+                  _lastGeohazardCheckPos!.lng,
+                  pt.lat,
+                  pt.lng,
+                ) >
+                500)) {
+      _lastGeohazardCheckPos = pt;
+      try {
+        final cell = await widget.apiClient.checkGeohazardCell(pt.lat, pt.lng);
+        landslideFlag = cell?['landslide_level'] == 'Tinggi';
+        _highLandslide = landslideFlag;
+      } catch (_) {}
+    } else if (highLandslide) {
+      _highLandslide = true;
+    }
+
+    final result = _engine.evaluate(pt, _zones, staticHighLandslide: landslideFlag);
     setState(() {
       _currentPos = pt;
       _eval = result;
@@ -130,6 +202,8 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
             distanceMeters: result.primaryDistanceMeters ?? 0,
             onSlideToSilence: () async {
               _engine.silenceZone(result.primaryZone!.id);
+              final until = _engine.silencedUntilFor(result.primaryZone!.id);
+              if (until != null) _startSilenceCountdown(until);
               await widget.alarmService.stopSiren();
               if (mounted) Navigator.pop(context);
             },
@@ -166,6 +240,8 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
+    _fcmHandler.dispose();
     _posSub?.cancel();
     _connSub?.cancel();
     _mockGps.dispose();
@@ -268,7 +344,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                           ),
                           child: Text(
                             isCritical
-                                ? '⚠️ ${_eval.primaryZone?.name ?? "CRITICAL"}'
+                                ? (_silenceCountdown.isNotEmpty
+                                    ? '⚠️ MASIH DI ZONA BAHAYA · Sirine dijeda $_silenceCountdown'
+                                    : '⚠️ ${_eval.primaryZone?.name ?? "CRITICAL"}')
                                 : (isAdvisory ? t.advisoryBanner : '🟢 ${t.safeStatusPill}'),
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
                           ),
@@ -290,6 +368,37 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                       ),
                     ],
                   ),
+                  if (isCritical && _silencedUntil != null && _eval.primaryZone != null)
+                    Container(
+                      margin: const EdgeInsets.only(top: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: HazardColors.criticalDeep,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton(
+                            onPressed: () => widget.alarmService.triggerCriticalSiren(
+                              hazardName: _eval.primaryZone!.name,
+                              levelLabel: 'LEVEL ${_eval.primaryZone!.alertLevel}',
+                            ),
+                            child: Text(
+                              t.isId ? 'Bunyikan Lagi' : 'Sound Again',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => _openGuidelines(_eval.primaryZone),
+                            child: Text(
+                              t.isId ? 'Panduan' : 'Guidelines',
+                              style: const TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (_isOffline)
                     Container(
                       margin: const EdgeInsets.only(top: 6),
