@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/hazard_models.dart';
 import '../storage/local_database.dart';
@@ -7,10 +8,16 @@ class MobileApiClient {
   final String baseUrl;
   final LocalStorageService storage;
 
+  static String get _defaultBaseUrl {
+    const envUrl = String.fromEnvironment('API_URL');
+    if (envUrl.isNotEmpty) return envUrl;
+    return kIsWeb ? 'http://localhost:4000' : 'http://10.0.2.2:4000';
+  }
+
   MobileApiClient({
-    this.baseUrl = 'http://10.0.2.2:4000',
+    String? baseUrl,
     required this.storage,
-  });
+  }) : baseUrl = baseUrl ?? _defaultBaseUrl;
 
   Future<List<HazardZone>> syncSnapshot() async {
     final res = await http.get(Uri.parse('$baseUrl/api/v1/sync/snapshot')).timeout(const Duration(seconds: 6));

@@ -1,0 +1,11 @@
+{
+  "name": "GEOFENCE-ALERT",
+  "short_name": "GEOFENCE-ALERT",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0B1120",
+  "theme_color": "#DC2626",
+  "description": "Location-Based Automatic Hazard Radius Warning System",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}

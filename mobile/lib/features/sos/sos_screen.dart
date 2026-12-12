@@ -42,7 +42,6 @@ class _SosScreenState extends State<SosScreen> {
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (_countdown <= 1) {
         t.cancel();
-        void _send();
         _dispatchSos();
       } else {
         setState(() => _countdown--);
