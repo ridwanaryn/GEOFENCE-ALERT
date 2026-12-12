@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>GEOFENCE-ALERT</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+		<string>remote-notification</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Diperlukan untuk mendeteksi jarak Anda dengan zona bahaya geologi secara otomatis.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Izinkan lokasi Selalu agar peringatan bahaya berbunyi meski aplikasi di latar belakang.</string>
+</dict>
+</plist>

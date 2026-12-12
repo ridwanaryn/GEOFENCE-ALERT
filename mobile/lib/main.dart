@@ -1,23 +1,83 @@
 import 'package:flutter/material.dart';
+import 'core/alarm/alarm_service.dart';
+import 'core/network/api_client.dart';
+import 'core/storage/local_database.dart';
+import 'core/theme/app_theme.dart';
+import 'features/map_home/map_home_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const GeofenceAlertApp());
 }
 
-/// Root placeholder application (see EXECUTION.md Phase 3-5).
-class GeofenceAlertApp extends StatelessWidget {
+class GeofenceAlertApp extends StatefulWidget {
   const GeofenceAlertApp({super.key});
+
+  @override
+  State<GeofenceAlertApp> createState() => _GeofenceAlertAppState();
+}
+
+class _GeofenceAlertAppState extends State<GeofenceAlertApp> {
+  final _storage = LocalStorageService();
+  late final _apiClient = MobileApiClient(storage: _storage);
+  final _alarmService = AlarmService();
+
+  bool _loading = true;
+  bool _onboarded = false;
+  String _locale = 'id';
+
+  @override
+  void initState() {
+    super.initState();
+    _bootstrap();
+  }
+
+  Future<void> _bootstrap() async {
+    await _storage.getOrCreateDeviceId();
+    final onboarded = await _storage.isOnboarded();
+    final locale = await _storage.getLocale();
+    if (!mounted) return;
+    setState(() {
+      _onboarded = onboarded;
+      _locale = locale;
+      _loading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'GEOFENCE-ALERT',
       debugShowCheckedModeBanner: false,
-      home: const Scaffold(
-        body: Center(
-          child: Text('GEOFENCE-ALERT Mobile Placeholder'),
-        ),
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ThemeMode.system,
+      home: _loading
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : (_onboarded
+              ? MapHomeScreen(
+                  locale: _locale,
+                  onLocaleChange: (l) async {
+                    await _storage.setLocale(l);
+                    setState(() => _locale = l);
+                  },
+                  storage: _storage,
+                  apiClient: _apiClient,
+                  alarmService: _alarmService,
+                )
+              : OnboardingScreen(
+                  locale: _locale,
+                  onLocaleChange: (l) async {
+                    await _storage.setLocale(l);
+                    setState(() => _locale = l);
+                  },
+                  alarmService: _alarmService,
+                  onComplete: () async {
+                    await _storage.setOnboarded(true);
+                    setState(() => _onboarded = true);
+                  },
+                )),
     );
   }
 }
