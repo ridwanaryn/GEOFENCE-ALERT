@@ -38,6 +38,18 @@ export async function runIngestionCycle(ctx: IngestionContext): Promise<{ synced
         hasEscalation = true;
         synced++;
       }
+      const magmaQuake = await ctx.magmaV2.fetchLatestEarthquakeAnalysis().catch(() => null);
+      if (magmaQuake) {
+        await ctx.store.upsertHazardZone(magmaQuake);
+        hasEscalation = true;
+        synced++;
+      }
+      const landslide = await ctx.magmaV2.fetchLatestGroundMovement().catch(() => null);
+      if (landslide) {
+        await ctx.store.upsertHazardZone(landslide);
+        hasEscalation = true;
+        synced++;
+      }
       await ctx.store.logApiSync({ provider: 'MAGMA_V2', status: 'SUCCESS', httpCode: 200, recordsSynced: synced });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -52,6 +64,29 @@ export async function runIngestionCycle(ctx: IngestionContext): Promise<{ synced
     }
   } else {
     usedMockFallback = true;
+  }
+
+  if (usedMockFallback) {
+    try {
+      const entries = await ctx.magmaPublic.fetchCapFeedEntries();
+      let capSynced = 0;
+      for (const entry of entries.slice(0, 3)) {
+        if (!entry.capUrl) continue;
+        const capZone = await ctx.magmaPublic.fetchCapVenZone(entry.capUrl).catch(() => null);
+        if (capZone) {
+          await ctx.store.upsertHazardZone(capZone);
+          hasEscalation = true;
+          capSynced++;
+          synced++;
+        }
+      }
+      if (capSynced > 0) {
+        await ctx.store.logApiSync({ provider: 'MAGMA_CAP', status: 'SUCCESS', httpCode: 200, recordsSynced: capSynced });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await ctx.store.logApiSync({ provider: 'MAGMA_CAP', status: 'ERROR', errorMessage: message });
+    }
   }
 
   try {

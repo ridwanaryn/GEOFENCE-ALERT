@@ -3,6 +3,8 @@ import test from 'node:test';
 import { buildApp } from '../src/app.js';
 import { AppEnv } from '../src/config/env.js';
 import { MemoryStore } from '../src/db/store.js';
+import { MagmaPublicClient } from '../src/ingestion/magmaPublicClient.js';
+import { MagmaV2Client, parseIndonesianCoords } from '../src/ingestion/magmaV2Client.js';
 import { extractRadiusMeters, resolveEffectiveRadius } from '../src/ingestion/radiusExtractor.js';
 import { RateLimitAndBreaker } from '../src/ingestion/rateLimiter.js';
 import { runIngestionCycle } from '../src/ingestion/scheduler.js';
@@ -226,7 +228,114 @@ test('RBAC, Radius Override, Snapshot Sync, SOS & RealtimeHub event emission flo
     assert.ok(names.includes('zone:updated'));
     assert.ok(names.includes('sos:created'));
     assert.ok(names.includes('sos:updated'));
+
+    // 4. Demo scenarios & DELETE /api/v1/admin/zones/:id
+    const demoRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/demo/scenario',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: { scenario: 'YOGYA_QUAKE_M62' },
+    });
+    assert.equal(demoRes.statusCode, 200);
+    assert.equal(demoRes.json().zones[0].id, 'demo:quake:YOGYA62');
+
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/admin/zones/demo:quake:YOGYA62',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(delRes.statusCode, 200);
+
+    const resetRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/demo/scenario',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: { scenario: 'RESET' },
+    });
+    assert.equal(resetRes.statusCode, 200);
   } finally {
     await app.close();
   }
+});
+
+test('parseIndonesianCoords, ground-movement 7-day escalation, and CAP 1.2 XML parsing', async () => {
+  const north = parseIndonesianCoords('koordinat 0,347016° LU dan 99,196242° BT');
+  assert.deepEqual(north, { lat: 0.347016, lng: 99.196242 });
+
+  const south = parseIndonesianCoords('posisi 7,542° LS dan 110,446° BT');
+  assert.deepEqual(south, { lat: -7.542, lng: 110.446 });
+
+  const limiter = new RateLimitAndBreaker(30);
+  const recentIso = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const oldIso = new Date(Date.now() - 10 * 86_400_000).toISOString();
+
+  const magmaRecent = new MagmaV2Client('https://mock.local', 'id', 'sec', limiter, async (url) => {
+    if (String(url).includes('login')) {
+      return new Response(JSON.stringify({ token: 'tok', expired_at: '2028-01-01 00:00:00' }), { status: 200 });
+    }
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          laporan: {
+            id: 'gm-1',
+            judul: 'Gerakan Tanah Majalengka',
+            iso_datetime: recentIso,
+            deskripsi: '<p>Terletak pada koordinat 6,836° LS dan 108,227° BT.</p>',
+            rekomendasi: '<p>Jauhi tebing curam.</p>',
+          },
+        },
+      }),
+      { status: 200 },
+    );
+  });
+
+  const escalated = await magmaRecent.fetchLatestGroundMovement();
+  assert.ok(escalated);
+  assert.equal(escalated.alertTier, 'CRITICAL');
+  assert.equal(escalated.defaultRadiusM, 5000);
+  assert.equal(escalated.lat, -6.836);
+
+  const magmaOld = new MagmaV2Client('https://mock.local', 'id', 'sec', limiter, async (url) => {
+    if (String(url).includes('login')) {
+      return new Response(JSON.stringify({ token: 'tok', expired_at: '2028-01-01 00:00:00' }), { status: 200 });
+    }
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          laporan: {
+            id: 'gm-old',
+            judul: 'Laporan Lama',
+            iso_datetime: oldIso,
+            deskripsi: '6,836 LS dan 108,227 BT',
+          },
+        },
+      }),
+      { status: 200 },
+    );
+  });
+  assert.equal(await magmaOld.fetchLatestGroundMovement(), null);
+
+  const recentSent = new Date(Date.now() - 30 * 60_000).toISOString();
+  const capXml = `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>2026SMR999</identifier>
+  <sent>${recentSent}</sent>
+  <info>
+    <headline>Semeru — Volcanic Eruption</headline>
+    <description>Kolom abu teramati</description>
+    <instruction>Jauhi radius 10 km</instruction>
+    <area><circle>-8.108,112.92 10</circle></area>
+  </info>
+</alert>`;
+
+  const pubClient = new MagmaPublicClient('https://mock.local', limiter, async () => {
+    return new Response(capXml, { status: 200 });
+  });
+  const capZone = await pubClient.fetchCapVenZone('https://mock.local/api/public/cap/ven/1');
+  assert.ok(capZone);
+  assert.equal(capZone.source, 'MAGMA_CAP');
+  assert.equal(capZone.defaultRadiusM, 10_000);
+  assert.equal(capZone.lat, -8.108);
 });

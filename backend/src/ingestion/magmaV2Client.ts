@@ -47,6 +47,63 @@ interface MagmaVenLatestResponse {
   };
 }
 
+interface MagmaEarthquakeLatestResponse {
+  success?: boolean;
+  data?: {
+    id: string;
+    judul?: string;
+    deskripsi?: string;
+    rekomendasi?: string;
+    date?: string;
+    magnitude?: number;
+    kedalaman?: number;
+    latitude?: number;
+    longitude?: number;
+    kota_terdekat?: string;
+    berpotensi_tsunami?: boolean;
+  };
+}
+
+interface MagmaGroundMovementLatestResponse {
+  success?: boolean;
+  data?: {
+    laporan?: {
+      id: string;
+      judul?: string;
+      iso_datetime?: string;
+      deskripsi?: string;
+      rekomendasi?: string;
+    };
+  };
+}
+
+export function stripHtml(raw: string): string {
+  return raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&ndash;/gi, '-')
+    .replace(/&deg;/gi, '°')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function parseIndonesianCoords(text: string): { lat: number; lng: number } | null {
+  const clean = stripHtml(text);
+  const latMatch = clean.match(/(-?\d+(?:[.,]\d+)?)\s*°?\s*(LU|LS)/i);
+  const lngMatch = clean.match(/(-?\d+(?:[.,]\d+)?)\s*°?\s*(BT|BB)/i);
+  if (!latMatch || !lngMatch) return null;
+
+  let lat = Number(latMatch[1].replace(',', '.'));
+  let lng = Number(lngMatch[1].replace(',', '.'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  if (latMatch[2].toUpperCase() === 'LS' && lat > 0) lat = -lat;
+  if (lngMatch[2].toUpperCase() === 'BB' && lng > 0) lng = -lng;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+
+  return { lat, lng };
+}
+
 export class MagmaV2Client {
   private tokenCache: MagmaTokenCache | null = null;
 
@@ -176,6 +233,79 @@ export class MagmaV2Client {
       isActive: true,
       eventOccurredAt: ven.iso_datetime ?? new Date().toISOString(),
       expiresAt: new Date(occurredAt + sixHoursMs).toISOString(),
+    };
+  }
+
+  async fetchLatestEarthquakeAnalysis(nowMs = Date.now()): Promise<CreateZoneInput | null> {
+    const payload = await this.getJson<MagmaEarthquakeLatestResponse>('/api/v2/earthquake-tsunami/latest');
+    const q = payload.data;
+    if (!q || q.latitude === undefined || q.longitude === undefined || !q.magnitude) return null;
+
+    const occurredMs = q.date ? Date.parse(q.date.replace(' ', 'T') + '+07:00') : nowMs;
+    const dayMs = 24 * 3_600_000;
+    if (!Number.isFinite(occurredMs) || nowMs - occurredMs > dayMs || q.magnitude < 5.0) {
+      return null;
+    }
+
+    const tsunami = Boolean(q.berpotensi_tsunami);
+    const radiusM = q.magnitude >= 6.5 || tsunami ? 75_000 : 50_000;
+    const rek = stripHtml(q.rekomendasi ?? '');
+
+    return {
+      id: `magma-quake:${q.id}`,
+      source: 'MAGMA_V2',
+      hazardType: 'EARTHQUAKE',
+      name: q.judul ?? `Gempa M ${q.magnitude.toFixed(1)} · ${q.kota_terdekat ?? 'Indonesia'}`,
+      alertLevel: Math.round(q.magnitude * 10),
+      alertTier: 'CRITICAL',
+      lat: Number(q.latitude),
+      lng: Number(q.longitude),
+      defaultRadiusM: radiusM,
+      magnitude: q.magnitude,
+      depthKm: q.kedalaman ?? null,
+      tsunamiPotential: tsunami,
+      officialSummary: stripHtml(q.deskripsi ?? ''),
+      rekomendasiId: rek,
+      rekomendasiEn: rek,
+      isActive: true,
+      eventOccurredAt: new Date(occurredMs).toISOString(),
+      expiresAt: new Date(occurredMs + dayMs).toISOString(),
+    };
+  }
+
+  async fetchLatestGroundMovement(nowMs = Date.now()): Promise<CreateZoneInput | null> {
+    const payload = await this.getJson<MagmaGroundMovementLatestResponse>('/api/v2/ground-movement/latest');
+    const report = payload.data?.laporan;
+    if (!report) return null;
+
+    const occurredMs = report.iso_datetime ? Date.parse(report.iso_datetime) : nowMs;
+    const sevenDaysMs = 7 * 86_400_000;
+    if (!Number.isFinite(occurredMs) || nowMs - occurredMs > sevenDaysMs) {
+      return null;
+    }
+
+    const coords = parseIndonesianCoords(`${report.judul ?? ''} ${report.deskripsi ?? ''}`);
+    if (!coords) return null;
+
+    const rek = stripHtml(report.rekomendasi ?? '');
+    return {
+      id: `landslide:${report.id}`,
+      source: 'MAGMA_V2',
+      hazardType: 'LANDSLIDE',
+      name: report.judul ? stripHtml(report.judul).slice(0, 90) : 'Gerakan Tanah Aktif (PVMBG)',
+      alertLevel: 3,
+      alertTier: 'CRITICAL',
+      lat: coords.lat,
+      lng: coords.lng,
+      defaultRadiusM: 5_000,
+      officialSummary: stripHtml(report.deskripsi ?? '').slice(0, 260),
+      rekomendasiId:
+        rek || 'Waspada gerakan tanah aktif. Menjauh dari lereng curam dan ikuti arahan BPBD.',
+      rekomendasiEn:
+        rek || 'Active ground-movement hazard reported nearby. Stay clear of steep slopes.',
+      isActive: true,
+      eventOccurredAt: new Date(occurredMs).toISOString(),
+      expiresAt: new Date(occurredMs + sevenDaysMs).toISOString(),
     };
   }
 }
