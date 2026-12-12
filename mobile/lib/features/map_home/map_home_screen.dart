@@ -1,0 +1,369 @@
+import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:uuid/uuid.dart';
+import '../../core/alarm/alarm_service.dart';
+import '../../core/geofence/geofence_engine.dart';
+import '../../core/location/location_provider.dart';
+import '../../core/models/hazard_models.dart';
+import '../../core/network/api_client.dart';
+import '../../core/storage/local_database.dart';
+import '../../core/theme/app_theme.dart';
+import '../../l10n/app_localizations.dart';
+import '../demo_simulator/demo_simulator_drawer.dart';
+import '../emergency_takeover/critical_takeover_screen.dart';
+import '../guidelines/guidelines_screen.dart';
+import '../sos/sos_screen.dart';
+
+class MapHomeScreen extends StatefulWidget {
+  final String locale;
+  final ValueChanged<String> onLocaleChange;
+  final LocalStorageService storage;
+  final MobileApiClient apiClient;
+  final AlarmService alarmService;
+
+  const MapHomeScreen({
+    super.key,
+    required this.locale,
+    required this.onLocaleChange,
+    required this.storage,
+    required this.apiClient,
+    required this.alarmService,
+  });
+
+  @override
+  State<MapHomeScreen> createState() => _MapHomeScreenState();
+}
+
+class _MapHomeScreenState extends State<MapHomeScreen> {
+  final _mapController = MapController();
+  final _engine = GeofenceEngine();
+  final _mockGps = MockGpsLocationProvider();
+  RealGpsLocationProvider? _realGps;
+
+  List<HazardZone> _zones = LocalStorageService.defaultOfflineZones();
+  GeoCoordinate _currentPos = const GeoCoordinate(-7.7956, 110.3695);
+  BreachEvalResult _eval = const BreachEvalResult(highestTier: AlertTier.none, shouldSoundSiren: false);
+  bool _demoMode = true;
+  bool _showWms = false;
+  bool _isOffline = false;
+  bool _takeoverOpen = false;
+  StreamSubscription<GeoCoordinate>? _posSub;
+  StreamSubscription<List<ConnectivityResult>>? _connSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _initData();
+  }
+
+  Future<void> _initData() async {
+    final cached = await widget.storage.loadZonesSnapshot();
+    if (mounted) setState(() => _zones = cached);
+
+    try {
+      final synced = await widget.apiClient.syncSnapshot();
+      if (mounted) setState(() => _zones = synced);
+      await widget.apiClient.flushOutbox();
+    } catch (_) {
+      if (mounted) setState(() => _isOffline = true);
+    }
+
+    _connSub = Connectivity().onConnectivityChanged.listen((results) {
+      final online = results.any((r) => r != ConnectivityResult.none);
+      if (mounted) setState(() => _isOffline = !online);
+      if (online) widget.apiClient.flushOutbox();
+    });
+
+    _bindLocationStream();
+  }
+
+  void _bindLocationStream() {
+    _posSub?.cancel();
+    final provider = _demoMode ? _mockGps : (_realGps ??= RealGpsLocationProvider());
+    _posSub = provider.positionStream.listen((pt) {
+      _handlePosition(pt);
+    });
+  }
+
+  Future<void> _handlePosition(GeoCoordinate pt, {bool highLandslide = false}) async {
+    final result = _engine.evaluate(pt, _zones, staticHighLandslide: highLandslide);
+    setState(() {
+      _currentPos = pt;
+      _eval = result;
+    });
+    _mapController.move(LatLng(pt.lat, pt.lng), 11);
+
+    if (result.primaryZone != null && result.highestTier != AlertTier.none) {
+      final deviceId = await widget.storage.getOrCreateDeviceId();
+      await widget.apiClient.postOrQueue(
+        '/api/v1/events/breach',
+        {
+          'device_id': deviceId,
+          'hazard_zone_id': result.primaryZone!.id,
+          'alert_tier': result.highestTier == AlertTier.critical ? 'CRITICAL' : 'ADVISORY',
+          'lat': pt.lat,
+          'lng': pt.lng,
+          'is_simulated': _demoMode,
+          'occurred_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        const Uuid().v4(),
+      );
+    }
+
+    if (result.shouldSoundSiren && result.primaryZone != null && !_takeoverOpen && mounted) {
+      _takeoverOpen = true;
+      await widget.alarmService.triggerCriticalSiren(
+        hazardName: result.primaryZone!.name,
+        levelLabel: 'LEVEL ${result.primaryZone!.alertLevel}',
+      );
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => CriticalTakeoverScreen(
+            locale: widget.locale,
+            zone: result.primaryZone!,
+            distanceMeters: result.primaryDistanceMeters ?? 0,
+            onSlideToSilence: () async {
+              _engine.silenceZone(result.primaryZone!.id);
+              await widget.alarmService.stopSiren();
+              if (mounted) Navigator.pop(context);
+            },
+            onOpenGuidelines: () => _openGuidelines(result.primaryZone),
+            onTriggerSos: () => _openSos(result.primaryZone),
+          ),
+        ),
+      );
+      _takeoverOpen = false;
+    }
+  }
+
+  void _openGuidelines(HazardZone? zone) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => GuidelinesScreen(locale: widget.locale, activeZone: zone)),
+    );
+  }
+
+  void _openSos(HazardZone? zone) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SosScreen(
+          locale: widget.locale,
+          currentPos: _currentPos,
+          nearestZone: zone,
+          storage: widget.storage,
+          apiClient: widget.apiClient,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _posSub?.cancel();
+    _connSub?.cancel();
+    _mockGps.dispose();
+    _realGps?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppStrings(widget.locale);
+    final isCritical = _eval.highestTier == AlertTier.critical;
+    final isAdvisory = _eval.highestTier == AlertTier.advisory;
+
+    return Scaffold(
+      endDrawer: DemoSimulatorDrawer(
+        locale: widget.locale,
+        demoModeEnabled: _demoMode,
+        storage: widget.storage,
+        onLocaleChange: widget.onLocaleChange,
+        onToggleDemoMode: (v) {
+          setState(() => _demoMode = v);
+          _bindLocationStream();
+        },
+        onTeleport: (lat, lng, {highLandslide = false}) {
+          Navigator.pop(context);
+          setState(() => _demoMode = true);
+          _handlePosition(GeoCoordinate(lat, lng), highLandslide: highLandslide);
+        },
+      ),
+      body: Stack(
+        children: [
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: LatLng(_currentPos.lat, _currentPos.lng),
+              initialZoom: 9.5,
+              onLongPress: (_, latLng) {
+                if (_demoMode) {
+                  _handlePosition(GeoCoordinate(latLng.latitude, latLng.longitude));
+                }
+              },
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'com.geofencealert.app',
+              ),
+              if (_showWms)
+                TileLayer(
+                  wmsOptions: WMSTileLayerOptions(
+                    baseUrl: 'https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms?',
+                    layers: const ['stakeholder_pvmbg:Jabar_Zonasi'],
+                    transparent: true,
+                  ),
+                ),
+              CircleLayer(
+                circles: _zones.where((z) => z.effectiveRadiusM > 0).map((z) {
+                  final color = z.alertTier == AlertTier.critical ? HazardColors.critical : HazardColors.advisory;
+                  return CircleMarker(
+                    point: LatLng(z.lat, z.lng),
+                    radius: z.effectiveRadiusM.toDouble(),
+                    useRadiusInMeter: true,
+                    color: color.withValues(alpha: 0.18),
+                    borderColor: color,
+                    borderStrokeWidth: 2,
+                  );
+                }).toList(),
+              ),
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: LatLng(_currentPos.lat, _currentPos.lng),
+                    width: 36,
+                    height: 36,
+                    child: const Icon(Icons.my_location, color: Colors.blueAccent, size: 30),
+                  ),
+                ],
+              ),
+            ],
+          ),
+
+          // Top Safe / Advisory / Locked Critical Banner
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: isCritical
+                                ? HazardColors.critical
+                                : (isAdvisory ? HazardColors.advisory : HazardColors.normal),
+                            borderRadius: BorderRadius.circular(24),
+                            boxShadow: const [BoxShadow(blurRadius: 8, color: Colors.black26)],
+                          ),
+                          child: Text(
+                            isCritical
+                                ? '⚠️ ${_eval.primaryZone?.name ?? "CRITICAL"}'
+                                : (isAdvisory ? t.advisoryBanner : '🟢 ${t.safeStatusPill}'),
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FloatingActionButton.small(
+                        heroTag: 'wms_toggle',
+                        onPressed: () => setState(() => _showWms = !_showWms),
+                        child: const Icon(Icons.layers),
+                      ),
+                      const SizedBox(width: 6),
+                      Builder(
+                        builder: (ctx) => FloatingActionButton.small(
+                          heroTag: 'demo_drawer',
+                          onPressed: () => Scaffold.of(ctx).openEndDrawer(),
+                          child: const Icon(Icons.science),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_isOffline)
+                    Container(
+                      margin: const EdgeInsets.only(top: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(12)),
+                      child: Text(t.offlineModeBadge, style: const TextStyle(color: Colors.amber, fontSize: 11)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          // Bottom Nearest Hazards Sheet
+          DraggableScrollableSheet(
+            initialChildSize: 0.25,
+            minChildSize: 0.16,
+            maxChildSize: 0.55,
+            builder: (_, scrollController) {
+              return Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                  boxShadow: const [BoxShadow(blurRadius: 12, color: Colors.black26)],
+                ),
+                child: ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          t.isId ? 'Bahaya Aktif Terdekat' : 'Nearest Active Hazards',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _openGuidelines(_eval.primaryZone),
+                          icon: const Icon(Icons.menu_book, size: 18),
+                          label: Text(t.isId ? 'Panduan' : 'Guidelines'),
+                        ),
+                      ],
+                    ),
+                    ..._zones.map((z) {
+                      final distKm = (GeofenceEngine.haversineMeters(_currentPos.lat, _currentPos.lng, z.lat, z.lng) / 1000)
+                          .toStringAsFixed(1);
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          Icons.volcano,
+                          color: z.alertTier == AlertTier.critical ? HazardColors.critical : HazardColors.advisory,
+                        ),
+                        title: Text(z.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                        subtitle: Text('Level ${z.alertLevel} · $distKm km'),
+                        onTap: () => _openGuidelines(z),
+                      );
+                    }),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      floatingActionButton: SizedBox(
+        height: 56,
+        child: FloatingActionButton.extended(
+          heroTag: 'sos_fab',
+          backgroundColor: HazardColors.sosBeacon,
+          foregroundColor: Colors.white,
+          onPressed: () => _openSos(_eval.primaryZone),
+          icon: const Icon(Icons.sos),
+          label: Text(t.isId ? 'KIRIM SOS' : 'SEND SOS', style: const TextStyle(fontWeight: FontWeight.w900)),
+        ),
+      ),
+    );
+  }
+}
