@@ -34,6 +34,31 @@ Indonesia sits on the **Pacific Ring of Fire**, with 120+ active volcanoes, freq
 
 ---
 
+## Product Showcase
+
+### 1. Automatic Danger-Zone Warning (Mobile App)
+When a user enters a restricted danger zone (for example, `3.04 km` inside Mount Merapi's `7.00 km` Level IV *Awas* exclusion radius), the mobile app automatically triggers a **full-screen critical takeover**, raises a high-priority system heads-up notification, sounds a silent-mode-bypassing alarm (`STREAM_ALARM` / Critical Alerts), displays live distance and official **Badan Geologi** evacuation guidance, provides a **1-Tap Emergency SOS** button, and enforces a pocket-safe **Slide-to-Silence** pill control.
+
+<p align="center">
+  <img src="./docs/images/mobile-danger-zone-alarm.jpg" alt="Mobile Full-Screen Danger Zone Takeover" width="320" />
+</p>
+
+### 2. Real-Time SOS & Danger-Zone Breach Monitoring (BPBD Web GIS)
+On the **BPBD & Volunteer Command Center**, admins and field responders can immediately monitor both **incoming citizen SOS signals** (`SOS` tab) and **users entering restricted hazard zones** (`Pelanggaran` tab) in real time via pulsing map beacons and KPI counters. Selecting any SOS incident reveals live coordinates, battery level, citizen medical/SOS profile, and a 3-step triage workflow (**Acknowledge** → **Dispatch Team** → **Resolve**) with field notes pushed back to the citizen's phone.
+
+<p align="center">
+  <img src="./docs/images/web-sos-and-breach-monitoring.jpg" alt="BPBD Web GIS SOS and Zone Breach Monitoring" width="100%" />
+</p>
+
+### 3. Direct Emergency Broadcast to Citizens (BPBD Web GIS)
+Whenever a disaster escalates or requires immediate public instructions, authorized `BPBD_ADMIN` operators can compose and send **bilingual emergency broadcasts (`ID` / `EN`)** directly from the Web GIS dashboard (`CRITICAL` or `ADVISORY` tier), delivering instant alerts to connected mobile devices via **FCM + HTTP polling fallback + native local notifications**.
+
+<p align="center">
+  <img src="./docs/images/web-emergency-broadcast.jpg" alt="BPBD Manual Emergency Broadcast Modal" width="100%" />
+</p>
+
+---
+
 ## Core Features
 
 ### 1. Citizen Mobile App (Flutter — Android, iOS & Web Preview)
@@ -181,6 +206,7 @@ cd mobile && flutter test          # Geofence Haversine, polygon, 150m hysteresi
 | **[ARCHITECTURE.md](./ARCHITECTURE.md)** | System Design, MAGMA/BMKG Ingestion, Geohash-6 Cache, PostGIS DDL, and Native Alarm Blueprints |
 | **[DESIGN.md](./DESIGN.md)** | Bilingual (`ID`/`EN`) Design Tokens, Mobile Wireframes, and Dark GIS Dashboard Specs |
 | **[EXECUTION.md](./EXECUTION.md)** | Phased Execution Plan (Phase 0 – Phase 7) and Requirements Traceability Matrix |
+| **[API_INTEGRATION.md](./API_INTEGRATION.md)** | External API Integration, Authentication Cooldowns, Endpoints & Rate-Limit Documentation |
 | `backend/` | Fastify + TypeScript + PostgreSQL/PostGIS + Socket.IO + FCM |
 | `web/` | Next.js 15 + Tailwind CSS + Leaflet / `leaflet-draw` Command-Center GIS |
 | `mobile/` | Flutter App + Kotlin (`AlarmBridge.kt`) & Swift (`AlarmBridge.swift`) Silent-Mode Bridges |
