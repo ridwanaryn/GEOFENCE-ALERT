@@ -319,20 +319,25 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
         levelLabel: 'LEVEL ${result.primaryZone!.alertLevel}',
       );
       if (!mounted) return;
+      var silenced = false;
       await Navigator.push(
         context,
         MaterialPageRoute(
           fullscreenDialog: true,
-          builder: (_) => CriticalTakeoverScreen(
+          builder: (routeCtx) => CriticalTakeoverScreen(
             locale: widget.locale,
             zone: result.primaryZone!,
             distanceMeters: result.primaryDistanceMeters ?? 0,
             onSlideToSilence: () async {
+              if (silenced) return;
+              silenced = true;
               _engine.silenceZone(result.primaryZone!.id);
               final until = _engine.silencedUntilFor(result.primaryZone!.id);
               if (until != null) _startSilenceCountdown(until);
               await widget.alarmService.stopSiren();
-              if (mounted) Navigator.pop(context);
+              if (routeCtx.mounted && Navigator.of(routeCtx).canPop()) {
+                Navigator.of(routeCtx).pop();
+              }
             },
             onOpenGuidelines: () => _openGuidelines(result.primaryZone),
             onTriggerSos: () => _openSos(result.primaryZone),
