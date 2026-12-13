@@ -222,4 +222,24 @@ export async function registerPublicMobileRoutes(
       updated_at: incident.updatedAt,
     };
   });
+
+  app.get('/api/v1/broadcasts', async (request) => {
+    const query = request.query as { since?: string; limit?: string };
+    const parsedLimit = Number(query.limit ?? 20);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(50, Math.max(1, Math.floor(parsedLimit))) : 20;
+    const items = await deps.store.listBroadcastAlerts(query.since, limit);
+    return {
+      broadcasts: items.map((b) => ({
+        id: b.id,
+        title_id: b.titleId,
+        title_en: b.titleEn,
+        body_id: b.bodyId,
+        body_en: b.bodyEn,
+        alert_tier: b.alertTier,
+        target_province: b.targetProvince,
+        hazard_zone_id: b.hazardZoneId,
+        sent_at: b.sentAt,
+      })),
+    };
+  });
 }

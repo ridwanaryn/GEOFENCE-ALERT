@@ -11,6 +11,7 @@ import '../../core/location/location_provider.dart';
 import '../../core/models/hazard_models.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/fcm_handler.dart';
+import '../../core/notifications/local_notification_service.dart';
 import '../../core/storage/local_database.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
@@ -75,6 +76,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   String _silenceCountdown = '';
   Timer? _countdownTimer;
   Timer? _sosTrackerTimer;
+  Timer? _broadcastPollTimer;
+  bool _isPollingBroadcasts = false;
+  final Set<String> _seenBroadcastIds = {};
   String? _activeSosId;
   String _activeSosStatus = 'OPEN';
   late final FcmHandler _fcmHandler;
@@ -89,6 +93,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   }
 
   Future<void> _initData() async {
+    await LocalNotificationService.instance.initialize();
+    _seenBroadcastIds.addAll(await widget.storage.getSeenBroadcastIds());
+
     final cached = await widget.storage.loadZonesSnapshot();
     if (mounted) setState(() => _zones = cached);
 
@@ -103,7 +110,10 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     _connSub = Connectivity().onConnectivityChanged.listen((results) {
       final online = results.any((r) => r != ConnectivityResult.none);
       if (mounted) setState(() => _isOffline = !online);
-      if (online) widget.apiClient.flushOutbox();
+      if (online) {
+        widget.apiClient.flushOutbox();
+        unawaited(_pollBroadcasts());
+      }
     });
 
     await _fcmHandler.initialize(
@@ -113,16 +123,14 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
         if (mounted) setState(() => _zones = synced);
       },
       onManualBroadcast: (msg) {
-        if (!mounted) return;
-        final isId = widget.locale == 'id';
-        showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(isId ? msg.titleId : msg.titleEn),
-            content: Text(isId ? msg.bodyId : msg.bodyEn),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
-            ],
+        unawaited(
+          _presentBroadcast(
+            id: msg.id,
+            titleId: msg.titleId,
+            titleEn: msg.titleEn,
+            bodyId: msg.bodyId,
+            bodyEn: msg.bodyEn,
+            alertTier: msg.alertTier,
           ),
         );
       },
@@ -138,8 +146,131 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
       },
     );
 
+    _startBroadcastPolling();
     await _restoreActiveSos();
     _bindLocationStream();
+  }
+
+  void _startBroadcastPolling() {
+    _broadcastPollTimer?.cancel();
+    unawaited(_pollBroadcasts());
+    _broadcastPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_pollBroadcasts());
+    });
+  }
+
+  Future<void> _pollBroadcasts() async {
+    if (_isPollingBroadcasts) return;
+    _isPollingBroadcasts = true;
+    try {
+      final items = await widget.apiClient.fetchBroadcasts();
+      final now = DateTime.now();
+      for (final b in items.reversed) {
+        if (_seenBroadcastIds.contains(b.id)) continue;
+        if (b.sentAt != null && now.difference(b.sentAt!).inMinutes > 15) {
+          _seenBroadcastIds.add(b.id);
+          await widget.storage.markBroadcastSeen(b.id);
+          continue;
+        }
+        await _presentBroadcast(
+          id: b.id,
+          titleId: b.titleId,
+          titleEn: b.titleEn,
+          bodyId: b.bodyId,
+          bodyEn: b.bodyEn,
+          alertTier: b.alertTier,
+        );
+      }
+    } catch (_) {
+      // Safe no-op when offline or unreachable
+    } finally {
+      _isPollingBroadcasts = false;
+    }
+  }
+
+  Future<void> _presentBroadcast({
+    required String id,
+    required String titleId,
+    required String titleEn,
+    required String bodyId,
+    required String bodyEn,
+    required String alertTier,
+  }) async {
+    if (_seenBroadcastIds.contains(id)) return;
+    _seenBroadcastIds.add(id);
+    await widget.storage.markBroadcastSeen(id);
+
+    final isId = widget.locale == 'id';
+    final title = isId ? titleId : titleEn;
+    final body = isId ? bodyId : bodyEn;
+    final isCritical = alertTier == 'CRITICAL';
+
+    HapticFeedback.heavyImpact();
+    unawaited(
+      LocalNotificationService.instance.showEmergencyBroadcast(
+        id: id,
+        title: '${isCritical ? "🚨" : "📢"} $title',
+        body: body,
+        isCritical: isCritical,
+      ),
+    );
+
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(
+              isCritical ? Icons.campaign : Icons.notifications_active,
+              color: isCritical ? HazardColors.critical : HazardColors.advisory,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: (isCritical ? HazardColors.critical : HazardColors.advisory).withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: (isCritical ? HazardColors.critical : HazardColors.advisory).withValues(alpha: 0.6),
+                ),
+              ),
+              child: Text(
+                isId ? 'SIARAN DARURAT BPBD · $alertTier' : 'BPBD EMERGENCY BROADCAST · $alertTier',
+                style: TextStyle(
+                  color: isCritical ? HazardColors.critical : HazardColors.advisory,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(body, style: const TextStyle(fontSize: 14, height: 1.45)),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: FilledButton.styleFrom(
+              backgroundColor: isCritical ? HazardColors.critical : HazardColors.advisory,
+            ),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _restoreActiveSos() async {
@@ -208,6 +339,20 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           : newStatus == 'DISPATCHED'
               ? (isId ? '🚑 Tim Relawan Dikirim!' : '🚑 Volunteers Dispatched!')
               : (isId ? '📋 SOS Dikonfirmasi Petugas' : '📋 SOS Acknowledged');
+      final notifBodyParts = <String>[
+        isId ? 'Status laporan SOS Anda: $newStatus' : 'Latest status for your SOS: $newStatus',
+        if (assignedToName != null && assignedToName.isNotEmpty)
+          '${isId ? "Petugas" : "Responder"}: $assignedToName',
+        if (volunteerNotes.isNotEmpty) volunteerNotes,
+      ];
+      unawaited(
+        LocalNotificationService.instance.showSosStatusNotification(
+          incidentId: incidentId,
+          status: newStatus,
+          title: title,
+          body: notifBodyParts.join(' · '),
+        ),
+      );
 
       await showDialog<void>(
         context: context,
@@ -399,6 +544,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   }
 
   Future<void> _openSos(HazardZone? zone, {String? existingId, String? existingStatus}) async {
+    _sosTrackerTimer?.cancel();
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -423,6 +569,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _sosTrackerTimer?.cancel();
+    _broadcastPollTimer?.cancel();
     _fcmHandler.dispose();
     _posSub?.cancel();
     _connSub?.cancel();

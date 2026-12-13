@@ -28,6 +28,38 @@ class SosStatusUpdate {
   });
 }
 
+class BroadcastAlertItem {
+  final String id;
+  final String titleId;
+  final String titleEn;
+  final String bodyId;
+  final String bodyEn;
+  final String alertTier;
+  final DateTime? sentAt;
+
+  const BroadcastAlertItem({
+    required this.id,
+    required this.titleId,
+    required this.titleEn,
+    required this.bodyId,
+    required this.bodyEn,
+    required this.alertTier,
+    this.sentAt,
+  });
+
+  factory BroadcastAlertItem.fromJson(Map<String, dynamic> json) {
+    return BroadcastAlertItem(
+      id: (json['id'] as String?) ?? '',
+      titleId: (json['title_id'] as String?) ?? 'Peringatan BPBD',
+      titleEn: (json['title_en'] as String?) ?? 'BPBD Warning',
+      bodyId: (json['body_id'] as String?) ?? '',
+      bodyEn: (json['body_en'] as String?) ?? '',
+      alertTier: (json['alert_tier'] as String?) ?? 'ADVISORY',
+      sentAt: json['sent_at'] != null ? DateTime.tryParse(json['sent_at'] as String) : null,
+    );
+  }
+}
+
 class MobileApiClient {
   final String baseUrl;
   final LocalStorageService storage;
@@ -101,6 +133,21 @@ class MobileApiClient {
       assignedToName: json['assigned_to_name'] as String?,
       volunteerNotes: (json['volunteer_notes'] as String?) ?? '',
     );
+  }
+
+  Future<List<BroadcastAlertItem>> fetchBroadcasts({String? since}) async {
+    final uri = since != null && since.isNotEmpty
+        ? Uri.parse('$baseUrl/api/v1/broadcasts?since=${Uri.encodeQueryComponent(since)}')
+        : Uri.parse('$baseUrl/api/v1/broadcasts');
+    final res = await http.get(uri).timeout(const Duration(seconds: 5));
+    if (res.statusCode != 200) return [];
+    final json = jsonDecode(res.body) as Map<String, dynamic>;
+    final list = (json['broadcasts'] as List?) ?? const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(BroadcastAlertItem.fromJson)
+        .where((b) => b.id.isNotEmpty)
+        .toList();
   }
 
   Future<bool> postOrQueue(String endpoint, Map<String, dynamic> payload, String outboxId) async {
