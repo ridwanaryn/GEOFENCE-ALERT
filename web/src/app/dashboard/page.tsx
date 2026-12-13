@@ -160,29 +160,32 @@ export default function DashboardPage() {
   const openSosCount = sosList.filter((s) => s.status !== 'RESOLVED').length;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-canvas text-slate-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-canvas text-zinc-900 overflow-hidden">
+      {/* Multi-hazard top accent bar */}
+      <div className="h-1 w-full shrink-0 bg-gradient-to-r from-red-600 via-amber-500 to-teal-500" />
+
       {/* Top KPI Command Bar */}
-      <header className="relative z-[1100] h-14 shrink-0 bg-panel border-b border-borderline px-4 flex items-center justify-between gap-4">
+      <header className="relative z-[1100] h-14 shrink-0 bg-command border-b border-commandBorder text-zinc-100 px-4 flex items-center justify-between gap-4 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-500">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-600 to-orange-500 flex items-center justify-center text-white shadow-sm">
             <ShieldAlert className="w-5 h-5" />
           </div>
           <div>
             <p className="text-xs font-bold tracking-wide text-white">GEOFENCE-ALERT</p>
-            <p className="text-[10px] font-mono text-slate-400">
+            <p className="text-[10px] font-mono text-zinc-400">
               {user.role} · {user.full_name}
             </p>
           </div>
         </div>
 
         <div className="hidden lg:flex items-center gap-2.5 text-xs font-mono">
-          <span className="px-2.5 py-1 rounded-md bg-elevated border border-borderline text-amber-300">
+          <span className="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-300">
             🌋 {overview?.kpis.active_volcanoes_waspada_plus ?? zones.length} {t.activeVolcanoes}
           </span>
-          <span className="px-2.5 py-1 rounded-md bg-elevated border border-borderline text-orange-300">
+          <span className="px-2.5 py-1 rounded-md bg-orange-500/15 border border-orange-400/35 text-orange-300">
             ⚠️ {overview?.kpis.recent_breaches ?? breaches.length} {t.activeBreaches}
           </span>
-          <span className="px-2.5 py-1 rounded-md bg-red-950/60 border border-red-700/50 text-rose-300">
+          <span className="px-2.5 py-1 rounded-md bg-rose-500/20 border border-rose-400/45 text-rose-200">
             🆘 {openSosCount} {t.openSos}
           </span>
           <FeedHealthPopover overview={overview} offlineFallback={offlineFallback} />
@@ -192,18 +195,18 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setSoundEnabled((v) => !v)}
-            className="p-1.5 rounded-lg bg-elevated border border-borderline text-slate-300 hover:text-white"
+            className="p-1.5 rounded-lg bg-commandElev border border-commandBorder text-zinc-200 hover:bg-zinc-700 hover:text-white transition"
             title={soundEnabled ? 'Mute SOS Chime' : 'Enable SOS Chime'}
           >
-            {soundEnabled ? <Volume2 className="w-4 h-4 text-accent" /> : <VolumeX className="w-4 h-4" />}
+            {soundEnabled ? <Volume2 className="w-4 h-4 text-accentLight" /> : <VolumeX className="w-4 h-4" />}
           </button>
           <button
             type="button"
             onClick={() => setShowWms((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition ${
               showWms
-                ? 'bg-sky-600/25 border-accent text-accent'
-                : 'bg-elevated border-borderline text-slate-300'
+                ? 'bg-teal-500/25 border-teal-400/60 text-teal-200'
+                : 'bg-commandElev border-commandBorder text-zinc-200 hover:bg-zinc-700'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -215,7 +218,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setBroadcastOpen(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition"
               >
                 <Megaphone className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">{t.broadcastBtn}</span>
@@ -227,7 +230,7 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setLocale(locale === 'id' ? 'en' : 'id')}
-            className="px-2 py-1.5 rounded-lg bg-elevated border border-borderline text-xs font-mono text-slate-300"
+            className="px-2 py-1.5 rounded-lg bg-commandElev border border-commandBorder text-xs font-mono text-zinc-200 hover:bg-zinc-700 transition"
           >
             {locale.toUpperCase()}
           </button>
@@ -238,7 +241,7 @@ export default function DashboardPage() {
               clearSession();
               router.replace('/login');
             }}
-            className="p-1.5 rounded-lg bg-elevated border border-borderline text-slate-400 hover:text-white"
+            className="p-1.5 rounded-lg bg-commandElev border border-commandBorder text-zinc-200 hover:bg-zinc-700 hover:text-white transition"
             title={t.logout}
           >
             <LogOut className="w-4 h-4" />
@@ -247,7 +250,7 @@ export default function DashboardPage() {
       </header>
 
       {offlineFallback && (
-        <div className="bg-amber-950/70 border-b border-amber-700/50 px-4 py-1.5 text-xs text-amber-200 font-mono">
+        <div className="bg-amber-50 border-b border-amber-300 px-4 py-1.5 text-xs text-amber-900 font-mono">
           {t.offlineBanner}
         </div>
       )}
@@ -278,14 +281,14 @@ export default function DashboardPage() {
             onDrawCreated={(shape) => setPendingShape(shape)}
           />
           {showWms && (
-            <div className="absolute bottom-4 left-4 z-[400] bg-panel/90 border border-accent/50 rounded-lg px-3 py-2 text-xs text-slate-200 flex items-center gap-3 shadow-lg backdrop-blur">
+            <div className="absolute bottom-4 left-4 z-[400] bg-white/95 border border-teal-300 rounded-lg px-3 py-2 text-xs text-zinc-800 flex items-center gap-3 shadow-lg backdrop-blur">
               <span>
-                WMS Aktif: <span className="font-mono text-accent">PVMBG Jabar_Zonasi</span> (Jawa Barat)
+                WMS Aktif: <span className="font-mono font-semibold text-teal-700">PVMBG Jabar_Zonasi</span> (Jawa Barat)
               </span>
               <button
                 type="button"
                 onClick={() => setFocusCoords([-6.9, 107.6])}
-                className="px-2 py-0.5 rounded bg-sky-600/30 border border-accent/50 text-accent font-semibold hover:bg-sky-600/50"
+                className="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-700 text-white font-semibold transition"
               >
                 {locale === 'id' ? 'Fokus Jawa Barat' : 'Focus West Java'}
               </button>
@@ -294,29 +297,58 @@ export default function DashboardPage() {
         </main>
 
         {/* Right Contextual Inspector Drawer */}
-        <aside className="w-80 shrink-0 bg-panel border-l border-borderline p-4 overflow-y-auto">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-3">
+        <aside className="w-80 shrink-0 bg-panel border-l border-borderline text-zinc-900 p-4 overflow-y-auto">
+          <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-500 mb-3">
             {t.inspectorTitle}
           </p>
 
           {!selectedZone && !selectedSos && (
-            <p className="text-xs text-slate-500 leading-relaxed">{t.selectPrompt}</p>
+            <div>
+              <p className="text-xs text-zinc-600 leading-relaxed">{t.selectPrompt}</p>
+              <div className="bg-elevated border border-borderline rounded-xl p-3.5 mt-4 space-y-2.5">
+                <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-600">
+                  {locale === 'id' ? 'Legenda Peta Bahaya' : 'Hazard Map Legend'}
+                </p>
+                <div className="space-y-2 text-xs text-zinc-700">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-3 h-3 rounded-full bg-[#DC2626] shrink-0" />
+                    <span>{locale === 'id' ? 'Kritis / Awas (Level IV)' : 'Critical / Warning (Level IV)'}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-3 h-3 rounded-full bg-[#EA580C] shrink-0" />
+                    <span>{locale === 'id' ? 'Siaga (Level III)' : 'Alert (Level III)'}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-3 h-3 rounded-full bg-[#D97706] shrink-0" />
+                    <span>{locale === 'id' ? 'Waspada / Advisory (Level II)' : 'Advisory (Level II)'}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-3 h-3 rounded-full bg-[#7C3AED] shrink-0" />
+                    <span>{locale === 'id' ? 'Gempa Bumi (BMKG)' : 'Earthquake (BMKG)'}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-3 h-3 rounded-full bg-[#FF1E42] ring-2 ring-rose-300 shrink-0" />
+                    <span>{locale === 'id' ? 'Sinyal SOS Warga Aktif' : 'Active Citizen SOS'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
 
           {selectedZone && (
             <div className="space-y-4">
-              <div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-red-600/20 text-red-400 border border-red-500/40">
+              <div className="p-3.5 rounded-xl bg-gradient-to-br from-red-50 to-orange-50/70 border border-red-200">
+                <span className="inline-block text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-red-600 text-white">
                   {selectedZone.properties.hazard_type} · {selectedZone.properties.alert_tier}
                 </span>
-                <h2 className="text-base font-bold text-white mt-2">{selectedZone.properties.name}</h2>
-                <p className="text-xs font-mono text-slate-400 mt-1">
+                <h2 className="text-base font-bold text-zinc-900 mt-2">{selectedZone.properties.name}</h2>
+                <p className="text-xs font-mono font-medium text-orange-800 mt-1">
                   Radius: {(selectedZone.properties.effective_radius_m / 1000).toFixed(1)} km
                   {selectedZone.properties.override_radius_m ? ' (BPBD Override)' : ''}
                 </p>
               </div>
 
-              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs text-slate-300 leading-relaxed">
+              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs text-zinc-700 leading-relaxed">
                 {locale === 'id'
                   ? selectedZone.properties.rekomendasi_id || selectedZone.properties.official_summary
                   : selectedZone.properties.rekomendasi_en || selectedZone.properties.official_summary}
@@ -327,7 +359,7 @@ export default function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => setOverrideModalZone(selectedZone)}
-                    className="w-full py-2.5 rounded-lg bg-elevated hover:bg-slate-700 border border-borderline text-xs font-semibold text-accent flex items-center justify-center gap-2"
+                    className="w-full py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
                   >
                     <SlidersHorizontal className="w-4 h-4" />
                     {t.overrideRadius}
@@ -339,7 +371,7 @@ export default function DashboardPage() {
                       setSelectedZone(null);
                       await loadAll();
                     }}
-                    className="w-full py-2.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 border border-red-700/50 text-xs font-semibold text-red-300 flex items-center justify-center gap-2"
+                    className="w-full py-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-semibold text-red-700 flex items-center justify-center gap-2 transition"
                   >
                     <Trash2 className="w-4 h-4" />
                     {locale === 'id' ? 'Nonaktifkan / Hapus Zona' : 'Deactivate Zone'}
@@ -351,25 +383,25 @@ export default function DashboardPage() {
 
           {selectedSos && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-sm font-bold text-rose-400">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-sm font-bold text-rose-700">
                   <Siren className="w-4 h-4" />
                   SOS #{selectedSos.id.slice(0, 8)}
                 </span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-elevated border border-borderline text-white">
+                <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800">
                   {selectedSos.status}
                 </span>
               </div>
 
-              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs font-mono space-y-1 text-slate-300">
+              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs font-mono space-y-1 text-zinc-700">
                 <div>Lat/Lng: {selectedSos.lat.toFixed(5)}, {selectedSos.lng.toFixed(5)}</div>
                 <div>Battery: {selectedSos.battery_pct ?? selectedSos.batteryPct ?? '?'}%</div>
                 <div>Hazard: {selectedSos.hazard_name ?? selectedSos.hazardName ?? '-'}</div>
               </div>
 
               {(selectedSos.sos_profile ?? selectedSos.sosProfile) && (
-                <div className="p-3 rounded-lg bg-canvas border border-borderline text-xs space-y-1 text-slate-300">
-                  <p className="font-semibold text-white">Profil Warga (SOS)</p>
+                <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-xs space-y-1 text-zinc-800">
+                  <p className="font-semibold text-amber-900">Profil Warga (SOS)</p>
                   <p>Nama: {(selectedSos.sos_profile ?? selectedSos.sosProfile)?.name ?? '-'}</p>
                   <p>Telp: {(selectedSos.sos_profile ?? selectedSos.sosProfile)?.phone ?? '-'}</p>
                   <p>Gol. Darah: {(selectedSos.sos_profile ?? selectedSos.sosProfile)?.blood_type ?? '-'}</p>
@@ -378,13 +410,13 @@ export default function DashboardPage() {
               )}
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Catatan Relawan</label>
+                <label className="block text-xs font-medium text-zinc-700 mb-1">Catatan Relawan</label>
                 <textarea
                   rows={3}
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder={t.notesPlaceholder}
-                  className="w-full px-3 py-2 rounded-lg bg-elevated border border-borderline text-xs text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-zinc-300 text-xs text-zinc-900 focus:outline-none focus:border-accent"
                 />
               </div>
 
@@ -392,21 +424,21 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => void handleSosTransition('ACKNOWLEDGED')}
-                  className="w-full py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-semibold"
+                  className="w-full py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold transition"
                 >
                   {t.acknowledge}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSosTransition('DISPATCHED')}
-                  className="w-full py-2 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 text-xs font-semibold"
+                  className="w-full py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-900 text-xs font-semibold transition"
                 >
                   {t.dispatch}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSosTransition('RESOLVED')}
-                  className="w-full py-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold"
+                  className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition"
                 >
                   {t.resolve}
                 </button>

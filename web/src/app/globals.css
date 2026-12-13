@@ -7,18 +7,18 @@
 @tailwind utilities;
 
 body {
-  background-color: #090d16;
-  color: #f1f5f9;
+  background-color: #f4f5f7;
+  color: #18181b;
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
 .leaflet-container {
-  background: #090d16;
+  background: #e8eef3;
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
-.dark-osm-tiles {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+.geo-osm-tiles {
+  filter: saturate(1.08) contrast(1.02);
 }
 
 @keyframes sosPulse {

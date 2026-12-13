@@ -49,28 +49,32 @@ export function AlertToastStack({ toasts, onDismiss, onInspectCoords }: AlertToa
           key={toast.id}
           className={`rounded-xl border p-3.5 shadow-2xl backdrop-blur ${
             toast.kind === 'SOS'
-              ? 'bg-red-950/95 border-red-500/70 text-white'
-              : 'bg-panel/95 border-amber-500/60 text-slate-100'
+              ? 'bg-rose-600 border-rose-400 text-white'
+              : 'bg-white/95 border-amber-400 text-zinc-900'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold">
               {toast.kind === 'SOS' ? (
-                <Siren className="w-4 h-4 text-rose-400 shrink-0" />
+                <Siren className="w-4 h-4 text-white shrink-0" />
               ) : (
-                <Megaphone className="w-4 h-4 text-amber-400 shrink-0" />
+                <Megaphone className="w-4 h-4 text-amber-600 shrink-0" />
               )}
               <span>{toast.title}</span>
             </div>
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              className="text-slate-400 hover:text-white"
+              className={
+                toast.kind === 'SOS' ? 'text-rose-100 hover:text-white' : 'text-zinc-400 hover:text-zinc-700'
+              }
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className="text-xs text-slate-200 mt-1.5 leading-relaxed">{toast.body}</p>
+          <p className={`text-xs mt-1.5 leading-relaxed ${toast.kind === 'SOS' ? 'text-rose-50' : 'text-zinc-700'}`}>
+            {toast.body}
+          </p>
           {toast.lat !== undefined && toast.lng !== undefined && onInspectCoords && (
             <button
               type="button"
@@ -78,7 +82,11 @@ export function AlertToastStack({ toasts, onDismiss, onInspectCoords }: AlertToa
                 onInspectCoords(toast.lat!, toast.lng!);
                 onDismiss(toast.id);
               }}
-              className="mt-2 text-[11px] font-mono text-accent hover:underline"
+              className={`mt-2 text-[11px] font-mono font-semibold px-2 py-0.5 rounded transition ${
+                toast.kind === 'SOS'
+                  ? 'bg-white/20 hover:bg-white/30 text-white'
+                  : 'bg-teal-50 hover:bg-teal-100 text-teal-700'
+              }`}
             >
               Lokasi Peta ({toast.lat.toFixed(4)}, {toast.lng.toFixed(4)}) →
             </button>
