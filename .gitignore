@@ -1,5 +1,6 @@
 # Environment & Secrets
 .env
+.magma-token-cache.json
 .env.local
 .env.*.local
 *firebase-adminsdk*.json
@@ -30,6 +31,9 @@ mobile/android/local.properties
 mobile/ios/Pods/
 mobile/ios/.symlinks/
 mobile/ios/Flutter/ephemeral/
+mobile/ios/Flutter/Generated.xcconfig
+mobile/ios/Flutter/flutter_export_environment.sh
+**/GeneratedPluginRegistrant.*
 
 # Logs & OS artifacts
 *.log
