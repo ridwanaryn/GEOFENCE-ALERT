@@ -1,12 +1,16 @@
 'use client';
 
 import {
+  AlertTriangle,
   Layers,
   LogOut,
   Megaphone,
+  Moon,
+  Mountain,
   ShieldAlert,
   Siren,
   SlidersHorizontal,
+  Sun,
   Trash2,
   Volume2,
   VolumeX,
@@ -32,6 +36,7 @@ import {
 } from '@/lib/api';
 import { Locale, WEB_COPY } from '@/lib/i18n';
 import { useDashboardSocket } from '@/lib/socket';
+import { useTheme } from '@/lib/theme';
 import { BreachItem, DashboardUser, HazardZoneFeature, OverviewResponse, SosItem, SosStatus } from '@/lib/types';
 
 const HazardMap = dynamic(() => import('@/components/HazardMap'), { ssr: false });
@@ -67,6 +72,7 @@ export default function DashboardPage() {
 
   const t = WEB_COPY[locale];
   const isAdmin = user?.role === 'BPBD_ADMIN';
+  const { theme, toggleTheme } = useTheme();
 
   const loadAll = useCallback(async () => {
     try {
@@ -160,57 +166,84 @@ export default function DashboardPage() {
   const openSosCount = sosList.filter((s) => s.status !== 'RESOLVED').length;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-canvas text-zinc-900 overflow-hidden">
-      {/* Multi-hazard top accent bar */}
-      <div className="h-1 w-full shrink-0 bg-gradient-to-r from-red-600 via-amber-500 to-teal-500" />
-
-      {/* Top KPI Command Bar */}
-      <header className="relative z-[1100] h-14 shrink-0 bg-command border-b border-commandBorder text-zinc-100 px-4 flex items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-600 to-orange-500 flex items-center justify-center text-white shadow-sm">
-            <ShieldAlert className="w-5 h-5" />
+    <div className="h-screen w-screen flex flex-col bg-canvas text-slate-900 dark:text-slate-100 overflow-hidden">
+      {/* Top 2-Row Command Header */}
+      <header className="relative z-[1100] shrink-0 bg-panel border-b border-borderline px-4 py-2.5 flex flex-col gap-2.5 shadow-sm">
+        {/* Row 1: Brand + 4 Two-Line KPI Cards */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 shadow-md shadow-rose-950/25 flex items-center justify-center text-white">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-extrabold tracking-wide text-slate-900 dark:text-white">GEOFENCE-ALERT</p>
+              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                {user.role} · {user.full_name}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-bold tracking-wide text-white">GEOFENCE-ALERT</p>
-            <p className="text-[10px] font-mono text-zinc-400">
-              {user.role} · {user.full_name}
-            </p>
+
+          <div className="hidden lg:flex items-center gap-2.5">
+            <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 dark:bg-amber-950/35 dark:border-amber-500/40 flex items-center gap-2.5">
+              <Mountain className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div className="leading-tight">
+                <p className="text-xs font-extrabold text-amber-900 dark:text-amber-300 font-mono">
+                  {overview?.kpis.active_volcanoes_waspada_plus ?? zones.length}
+                </p>
+                <p className="text-[10px] text-amber-700 dark:text-amber-200/80">{t.activeVolcanoes}</p>
+              </div>
+            </div>
+
+            <div className="px-3 py-1.5 rounded-xl bg-elevated border border-borderline flex items-center gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0" />
+              <div className="leading-tight">
+                <p className="text-xs font-extrabold text-slate-900 dark:text-white font-mono">
+                  {overview?.kpis.recent_breaches ?? breaches.length}
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">{t.activeBreaches}</p>
+              </div>
+            </div>
+
+            <div className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 dark:bg-elevated dark:border-borderline flex items-center gap-2.5">
+              <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black tracking-wider">
+                SOS
+              </span>
+              <div className="leading-tight">
+                <p className="text-xs font-extrabold text-rose-700 dark:text-white font-mono">{openSosCount}</p>
+                <p className="text-[10px] text-rose-600/90 dark:text-slate-400">{t.openSos}</p>
+              </div>
+            </div>
+
+            <FeedHealthPopover overview={overview} offlineFallback={offlineFallback} />
           </div>
         </div>
 
-        <div className="hidden lg:flex items-center gap-2.5 text-xs font-mono">
-          <span className="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-300">
-            🌋 {overview?.kpis.active_volcanoes_waspada_plus ?? zones.length} {t.activeVolcanoes}
-          </span>
-          <span className="px-2.5 py-1 rounded-md bg-orange-500/15 border border-orange-400/35 text-orange-300">
-            ⚠️ {overview?.kpis.recent_breaches ?? breaches.length} {t.activeBreaches}
-          </span>
-          <span className="px-2.5 py-1 rounded-md bg-rose-500/20 border border-rose-400/45 text-rose-200">
-            🆘 {openSosCount} {t.openSos}
-          </span>
-          <FeedHealthPopover overview={overview} offlineFallback={offlineFallback} />
-        </div>
-
-        <div className="flex items-center gap-2">
+        {/* Row 2: Action Toolbar */}
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => setSoundEnabled((v) => !v)}
-            className="p-1.5 rounded-lg bg-commandElev border border-commandBorder text-zinc-200 hover:bg-zinc-700 hover:text-white transition"
+            className="h-9 w-9 rounded-lg bg-elevated hover:bg-slate-200 dark:hover:bg-slate-800 border border-borderline text-slate-700 dark:text-slate-200 flex items-center justify-center transition"
             title={soundEnabled ? 'Mute SOS Chime' : 'Enable SOS Chime'}
           >
-            {soundEnabled ? <Volume2 className="w-4 h-4 text-accentLight" /> : <VolumeX className="w-4 h-4" />}
+            {soundEnabled ? (
+              <Volume2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+            ) : (
+              <VolumeX className="w-4 h-4" />
+            )}
           </button>
+
           <button
             type="button"
             onClick={() => setShowWms((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition ${
+            className={`h-9 px-3 rounded-lg border text-xs font-semibold flex items-center gap-2 transition ${
               showWms
-                ? 'bg-teal-500/25 border-teal-400/60 text-teal-200'
-                : 'bg-commandElev border-commandBorder text-zinc-200 hover:bg-zinc-700'
+                ? 'bg-teal-50 border-teal-300 text-teal-800 dark:bg-teal-500/20 dark:border-teal-400/50 dark:text-teal-200'
+                : 'bg-elevated hover:bg-slate-200 dark:hover:bg-slate-800 border-borderline text-slate-700 dark:text-slate-200'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t.toggleWms}</span>
+            <span>{t.toggleWms}</span>
           </button>
 
           {isAdmin && (
@@ -218,10 +251,10 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setBroadcastOpen(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition"
+                className="h-9 px-3.5 rounded-lg bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-rose-950/20 transition"
               >
                 <Megaphone className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{t.broadcastBtn}</span>
+                <span>{t.broadcastBtn}</span>
               </button>
               <DemoController onApplied={() => void loadAll()} />
             </>
@@ -229,8 +262,27 @@ export default function DashboardPage() {
 
           <button
             type="button"
+            onClick={toggleTheme}
+            className="h-9 px-2.5 rounded-lg bg-elevated hover:bg-slate-200 dark:hover:bg-slate-800 border border-borderline text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition"
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="hidden sm:inline">Dark</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setLocale(locale === 'id' ? 'en' : 'id')}
-            className="px-2 py-1.5 rounded-lg bg-commandElev border border-commandBorder text-xs font-mono text-zinc-200 hover:bg-zinc-700 transition"
+            className="h-9 px-3 rounded-lg bg-elevated hover:bg-slate-200 dark:hover:bg-slate-800 border border-borderline text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 transition"
           >
             {locale.toUpperCase()}
           </button>
@@ -241,7 +293,7 @@ export default function DashboardPage() {
               clearSession();
               router.replace('/login');
             }}
-            className="p-1.5 rounded-lg bg-commandElev border border-commandBorder text-zinc-200 hover:bg-zinc-700 hover:text-white transition"
+            className="h-9 w-9 rounded-lg bg-elevated hover:bg-slate-200 dark:hover:bg-slate-800 border border-borderline text-slate-700 dark:text-slate-200 flex items-center justify-center transition"
             title={t.logout}
           >
             <LogOut className="w-4 h-4" />
@@ -250,7 +302,7 @@ export default function DashboardPage() {
       </header>
 
       {offlineFallback && (
-        <div className="bg-amber-50 border-b border-amber-300 px-4 py-1.5 text-xs text-amber-900 font-mono">
+        <div className="bg-amber-50 border-b border-amber-300 dark:bg-amber-950/60 dark:border-amber-700/50 px-4 py-1.5 text-xs text-amber-900 dark:text-amber-200 font-mono">
           {t.offlineBanner}
         </div>
       )}
@@ -275,20 +327,21 @@ export default function DashboardPage() {
             sosList={sosList}
             showWms={showWms}
             isAdmin={isAdmin}
+            theme={theme}
             focusCoords={focusCoords}
             onSelectZone={handleSelectZone}
             onSelectSos={handleSelectSos}
             onDrawCreated={(shape) => setPendingShape(shape)}
           />
           {showWms && (
-            <div className="absolute bottom-4 left-4 z-[400] bg-white/95 border border-teal-300 rounded-lg px-3 py-2 text-xs text-zinc-800 flex items-center gap-3 shadow-lg backdrop-blur">
+            <div className="absolute bottom-4 left-4 z-[400] bg-panel/95 border border-teal-300 dark:border-teal-500/40 rounded-lg px-3 py-2 text-xs text-slate-800 dark:text-slate-200 flex items-center gap-3 shadow-lg backdrop-blur">
               <span>
-                WMS Aktif: <span className="font-mono font-semibold text-teal-700">PVMBG Jabar_Zonasi</span> (Jawa Barat)
+                WMS Aktif: <span className="font-mono font-semibold text-teal-600 dark:text-teal-400">PVMBG Jabar_Zonasi</span> (Jawa Barat)
               </span>
               <button
                 type="button"
                 onClick={() => setFocusCoords([-6.9, 107.6])}
-                className="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-700 text-white font-semibold transition"
+                className="px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-500 text-white font-semibold transition"
               >
                 {locale === 'id' ? 'Fokus Jawa Barat' : 'Focus West Java'}
               </button>
@@ -297,37 +350,37 @@ export default function DashboardPage() {
         </main>
 
         {/* Right Contextual Inspector Drawer */}
-        <aside className="w-80 shrink-0 bg-panel border-l border-borderline text-zinc-900 p-4 overflow-y-auto">
-          <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-500 mb-3">
+        <aside className="w-80 shrink-0 bg-panel border-l border-borderline text-slate-900 dark:text-slate-100 p-4 overflow-y-auto">
+          <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
             {t.inspectorTitle}
           </p>
 
           {!selectedZone && !selectedSos && (
             <div>
-              <p className="text-xs text-zinc-600 leading-relaxed">{t.selectPrompt}</p>
-              <div className="bg-elevated border border-borderline rounded-xl p-3.5 mt-4 space-y-2.5">
-                <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-600">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{t.selectPrompt}</p>
+              <div className="bg-elevated/80 border border-borderline rounded-xl p-4 mt-4 space-y-3">
+                <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {locale === 'id' ? 'Legenda Peta Bahaya' : 'Hazard Map Legend'}
                 </p>
-                <div className="space-y-2 text-xs text-zinc-700">
+                <div className="space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#DC2626] shrink-0" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] shrink-0" />
                     <span>{locale === 'id' ? 'Kritis / Awas (Level IV)' : 'Critical / Warning (Level IV)'}</span>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#EA580C] shrink-0" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#F97316] shrink-0" />
                     <span>{locale === 'id' ? 'Siaga (Level III)' : 'Alert (Level III)'}</span>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#D97706] shrink-0" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shrink-0" />
                     <span>{locale === 'id' ? 'Waspada / Advisory (Level II)' : 'Advisory (Level II)'}</span>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#7C3AED] shrink-0" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#8B5CF6] shrink-0" />
                     <span>{locale === 'id' ? 'Gempa Bumi (BMKG)' : 'Earthquake (BMKG)'}</span>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-[#FF1E42] ring-2 ring-rose-300 shrink-0" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#FF1E42] ring-4 ring-rose-500/25 shrink-0" />
                     <span>{locale === 'id' ? 'Sinyal SOS Warga Aktif' : 'Active Citizen SOS'}</span>
                   </div>
                 </div>
@@ -337,18 +390,20 @@ export default function DashboardPage() {
 
           {selectedZone && (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-gradient-to-br from-red-50 to-orange-50/70 border border-red-200">
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 dark:bg-red-950/35 dark:border-red-500/40">
                 <span className="inline-block text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-red-600 text-white">
                   {selectedZone.properties.hazard_type} · {selectedZone.properties.alert_tier}
                 </span>
-                <h2 className="text-base font-bold text-zinc-900 mt-2">{selectedZone.properties.name}</h2>
-                <p className="text-xs font-mono font-medium text-orange-800 mt-1">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white mt-2">
+                  {selectedZone.properties.name}
+                </h2>
+                <p className="text-xs font-mono font-medium text-orange-800 dark:text-orange-300 mt-1">
                   Radius: {(selectedZone.properties.effective_radius_m / 1000).toFixed(1)} km
                   {selectedZone.properties.override_radius_m ? ' (BPBD Override)' : ''}
                 </p>
               </div>
 
-              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs text-zinc-700 leading-relaxed">
+              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 {locale === 'id'
                   ? selectedZone.properties.rekomendasi_id || selectedZone.properties.official_summary
                   : selectedZone.properties.rekomendasi_en || selectedZone.properties.official_summary}
@@ -359,7 +414,7 @@ export default function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => setOverrideModalZone(selectedZone)}
-                    className="w-full py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
+                    className="w-full py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm transition"
                   >
                     <SlidersHorizontal className="w-4 h-4" />
                     {t.overrideRadius}
@@ -371,7 +426,7 @@ export default function DashboardPage() {
                       setSelectedZone(null);
                       await loadAll();
                     }}
-                    className="w-full py-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-semibold text-red-700 flex items-center justify-center gap-2 transition"
+                    className="w-full py-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 dark:bg-red-950/40 dark:hover:bg-red-900/50 dark:border-red-500/40 text-xs font-semibold text-red-700 dark:text-red-300 flex items-center justify-center gap-2 transition"
                   >
                     <Trash2 className="w-4 h-4" />
                     {locale === 'id' ? 'Nonaktifkan / Hapus Zona' : 'Deactivate Zone'}
@@ -383,25 +438,25 @@ export default function DashboardPage() {
 
           {selectedSos && (
             <div className="space-y-4">
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-sm font-bold text-rose-700">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 dark:bg-rose-950/35 dark:border-rose-500/40 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-sm font-bold text-rose-700 dark:text-rose-300">
                   <Siren className="w-4 h-4" />
                   SOS #{selectedSos.id.slice(0, 8)}
                 </span>
-                <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800">
+                <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-panel border border-rose-200 dark:border-rose-500/40 text-rose-800 dark:text-rose-200">
                   {selectedSos.status}
                 </span>
               </div>
 
-              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs font-mono space-y-1 text-zinc-700">
+              <div className="p-3 rounded-lg bg-elevated border border-borderline text-xs font-mono space-y-1 text-slate-700 dark:text-slate-300">
                 <div>Lat/Lng: {selectedSos.lat.toFixed(5)}, {selectedSos.lng.toFixed(5)}</div>
                 <div>Battery: {selectedSos.battery_pct ?? selectedSos.batteryPct ?? '?'}%</div>
                 <div>Hazard: {selectedSos.hazard_name ?? selectedSos.hazardName ?? '-'}</div>
               </div>
 
               {(selectedSos.sos_profile ?? selectedSos.sosProfile) && (
-                <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-xs space-y-1 text-zinc-800">
-                  <p className="font-semibold text-amber-900">Profil Warga (SOS)</p>
+                <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-500/40 text-xs space-y-1 text-slate-800 dark:text-slate-200">
+                  <p className="font-semibold text-amber-900 dark:text-amber-300">Profil Warga (SOS)</p>
                   <p>Nama: {(selectedSos.sos_profile ?? selectedSos.sosProfile)?.name ?? '-'}</p>
                   <p>Telp: {(selectedSos.sos_profile ?? selectedSos.sosProfile)?.phone ?? '-'}</p>
                   <p>Gol. Darah: {(selectedSos.sos_profile ?? selectedSos.sosProfile)?.blood_type ?? '-'}</p>
@@ -410,13 +465,15 @@ export default function DashboardPage() {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">Catatan Relawan</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Catatan Relawan
+                </label>
                 <textarea
                   rows={3}
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder={t.notesPlaceholder}
-                  className="w-full px-3 py-2 rounded-lg bg-white border border-zinc-300 text-xs text-zinc-900 focus:outline-none focus:border-accent"
+                  className="w-full px-3 py-2 rounded-lg bg-elevated border border-borderline text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-accent"
                 />
               </div>
 
@@ -424,21 +481,21 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => void handleSosTransition('ACKNOWLEDGED')}
-                  className="w-full py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold transition"
+                  className="w-full py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 dark:border-amber-500/40 dark:text-amber-300 text-xs font-semibold transition"
                 >
                   {t.acknowledge}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSosTransition('DISPATCHED')}
-                  className="w-full py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-900 text-xs font-semibold transition"
+                  className="w-full py-2 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-900 dark:bg-teal-950/40 dark:hover:bg-teal-900/50 dark:border-teal-500/40 dark:text-teal-300 text-xs font-semibold transition"
                 >
                   {t.dispatch}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSosTransition('RESOLVED')}
-                  className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition"
+                  className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition"
                 >
                   {t.resolve}
                 </button>

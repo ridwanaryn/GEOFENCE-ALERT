@@ -26,6 +26,7 @@ class _GeofenceAlertAppState extends State<GeofenceAlertApp> {
   bool _loading = true;
   bool _onboarded = false;
   String _locale = 'id';
+  ThemeMode _themeMode = ThemeMode.dark;
 
   @override
   void initState() {
@@ -37,12 +38,24 @@ class _GeofenceAlertAppState extends State<GeofenceAlertApp> {
     await _storage.getOrCreateDeviceId();
     final onboarded = await _storage.isOnboarded();
     final locale = await _storage.getLocale();
+    final themeStr = await _storage.getThemeMode();
     if (!mounted) return;
     setState(() {
       _onboarded = onboarded;
       _locale = locale;
+      _themeMode = themeStr == 'light'
+          ? ThemeMode.light
+          : (themeStr == 'system' ? ThemeMode.system : ThemeMode.dark);
       _loading = false;
     });
+  }
+
+  Future<void> _updateThemeMode(ThemeMode mode) async {
+    final modeStr = mode == ThemeMode.light ? 'light' : (mode == ThemeMode.system ? 'system' : 'dark');
+    await _storage.setThemeMode(modeStr);
+    if (mounted) {
+      setState(() => _themeMode = mode);
+    }
   }
 
   @override
@@ -52,7 +65,7 @@ class _GeofenceAlertAppState extends State<GeofenceAlertApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
+      themeMode: _themeMode,
       home: _loading
           ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : (_onboarded
@@ -62,6 +75,8 @@ class _GeofenceAlertAppState extends State<GeofenceAlertApp> {
                     await _storage.setLocale(l);
                     setState(() => _locale = l);
                   },
+                  themeMode: _themeMode,
+                  onThemeModeChange: _updateThemeMode,
                   storage: _storage,
                   apiClient: _apiClient,
                   alarmService: _alarmService,
@@ -72,6 +87,8 @@ class _GeofenceAlertAppState extends State<GeofenceAlertApp> {
                     await _storage.setLocale(l);
                     setState(() => _locale = l);
                   },
+                  themeMode: _themeMode,
+                  onThemeModeChange: _updateThemeMode,
                   alarmService: _alarmService,
                   onComplete: () async {
                     await _storage.setOnboarded(true);

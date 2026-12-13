@@ -6,6 +6,8 @@ import '../../l10n/app_localizations.dart';
 class OnboardingScreen extends StatefulWidget {
   final String locale;
   final ValueChanged<String> onLocaleChange;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChange;
   final VoidCallback onComplete;
   final AlarmService alarmService;
 
@@ -13,6 +15,8 @@ class OnboardingScreen extends StatefulWidget {
     super.key,
     required this.locale,
     required this.onLocaleChange,
+    required this.themeMode,
+    required this.onThemeModeChange,
     required this.onComplete,
     required this.alarmService,
   });
@@ -28,6 +32,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final t = AppStrings(widget.locale);
+    final isDark = widget.themeMode == ThemeMode.system
+        ? Theme.of(context).brightness == Brightness.dark
+        : widget.themeMode == ThemeMode.dark;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -41,13 +48,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     'GEOFENCE-ALERT',
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                   ),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'id', label: Text('ID')),
-                      ButtonSegment(value: 'en', label: Text('EN')),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: t.isId ? 'Ubah Tema' : 'Toggle Theme',
+                        onPressed: () => widget.onThemeModeChange(isDark ? ThemeMode.light : ThemeMode.dark),
+                        icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
+                      ),
+                      const SizedBox(width: 4),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'id', label: Text('ID')),
+                          ButtonSegment(value: 'en', label: Text('EN')),
+                        ],
+                        selected: {widget.locale},
+                        onSelectionChanged: (s) => widget.onLocaleChange(s.first),
+                      ),
                     ],
-                    selected: {widget.locale},
-                    onSelectionChanged: (s) => widget.onLocaleChange(s.first),
                   ),
                 ],
               ),

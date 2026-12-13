@@ -10,6 +10,7 @@ class LocalStorageService {
   static const _deviceIdKey = 'geofence_device_id';
   static const _onboardedKey = 'geofence_onboarded';
   static const _localeKey = 'geofence_locale';
+  static const _themeModeKey = 'geofence_theme_mode';
   static const _sosProfileKey = 'geofence_sos_profile';
   static const _zonesKey = 'local_hazard_zones_json';
   static const _outboxKey = 'local_outbox_queue_json';
@@ -45,6 +46,16 @@ class LocalStorageService {
   Future<void> setLocale(String locale) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_localeKey, locale);
+  }
+
+  Future<String> getThemeMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_themeModeKey) ?? 'dark';
+  }
+
+  Future<void> setThemeMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModeKey, mode);
   }
 
   Future<SosProfile> getSosProfile() async {
@@ -160,34 +171,6 @@ class LocalStorageService {
               })
           .toList()),
     );
-  }
-
-  Future<void> saveActiveSos(String incidentId, String lastStatus) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _activeSosKey,
-      jsonEncode({'incidentId': incidentId, 'lastStatus': lastStatus}),
-    );
-  }
-
-  Future<Map<String, String>?> getActiveSos() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_activeSosKey);
-    if (raw == null) return null;
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final id = decoded['incidentId'] as String?;
-      final status = decoded['lastStatus'] as String?;
-      if (id == null || id.isEmpty) return null;
-      return {'incidentId': id, 'lastStatus': status ?? 'OPEN'};
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> clearActiveSos() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_activeSosKey);
   }
 
   static List<HazardZone> defaultOfflineZones() {

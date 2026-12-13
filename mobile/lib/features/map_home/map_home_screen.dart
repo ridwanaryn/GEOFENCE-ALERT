@@ -22,6 +22,8 @@ import '../sos/sos_screen.dart';
 class MapHomeScreen extends StatefulWidget {
   final String locale;
   final ValueChanged<String> onLocaleChange;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChange;
   final LocalStorageService storage;
   final MobileApiClient apiClient;
   final AlarmService alarmService;
@@ -30,6 +32,8 @@ class MapHomeScreen extends StatefulWidget {
     super.key,
     required this.locale,
     required this.onLocaleChange,
+    required this.themeMode,
+    required this.onThemeModeChange,
     required this.storage,
     required this.apiClient,
     required this.alarmService,
@@ -40,6 +44,19 @@ class MapHomeScreen extends StatefulWidget {
 }
 
 class _MapHomeScreenState extends State<MapHomeScreen> {
+  static const ColorFilter _darkMapColorFilter = ColorFilter.matrix(<double>[
+    -0.18, -0.56, -0.06, 0, 218,
+    -0.19, -0.59, -0.06, 0, 228,
+    -0.20, -0.62, -0.07, 0, 245,
+    0,     0,     0,     1, 0,
+  ]);
+
+  static Widget _darkTileBuilder(BuildContext context, Widget tileWidget, TileImage tile) {
+    return ColorFiltered(
+      colorFilter: _darkMapColorFilter,
+      child: tileWidget,
+    );
+  }
   final _mapController = MapController();
   final _engine = GeofenceEngine();
   final _mockGps = MockGpsLocationProvider();
@@ -419,6 +436,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     final t = AppStrings(widget.locale);
     final isCritical = _eval.highestTier == AlertTier.critical;
     final isAdvisory = _eval.highestTier == AlertTier.advisory;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       endDrawer: DemoSimulatorDrawer(
@@ -426,6 +444,8 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
         demoModeEnabled: _demoMode,
         storage: widget.storage,
         onLocaleChange: widget.onLocaleChange,
+        themeMode: widget.themeMode,
+        onThemeModeChange: widget.onThemeModeChange,
         onToggleDemoMode: (v) {
           setState(() => _demoMode = v);
           _bindLocationStream();
@@ -456,6 +476,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.geofencealert.app',
+                tileBuilder: isDark ? _darkTileBuilder : null,
               ),
               if (_showWms)
                 TileLayer(
