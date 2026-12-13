@@ -6,10 +6,10 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: 'var(--canvas)',
-        panel: 'var(--panel)',
-        elevated: 'var(--elevated)',
-        borderline: 'var(--borderline)',
+        canvas: 'rgb(var(--canvas) / <alpha-value>)',
+        panel: 'rgb(var(--panel) / <alpha-value>)',
+        elevated: 'rgb(var(--elevated) / <alpha-value>)',
+        borderline: 'rgb(var(--borderline) / <alpha-value>)',
         accent: '#0D9488',
         accentLight: '#14B8A6',
         hazard: {
