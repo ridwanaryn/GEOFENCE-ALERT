@@ -22,6 +22,20 @@ class ManualBroadcastMessage {
   });
 }
 
+class SosPushUpdate {
+  final String incidentId;
+  final String status;
+  final String? assignedToName;
+  final String volunteerNotes;
+
+  const SosPushUpdate({
+    required this.incidentId,
+    required this.status,
+    this.assignedToName,
+    this.volunteerNotes = '',
+  });
+}
+
 class FcmHandler {
   final LocalStorageService storage;
   final MobileApiClient apiClient;
@@ -33,6 +47,7 @@ class FcmHandler {
     required String locale,
     required Future<void> Function() onZoneSync,
     required void Function(ManualBroadcastMessage msg) onManualBroadcast,
+    void Function(SosPushUpdate update)? onSosStatusUpdate,
   }) async {
     if (kIsWeb) return;
     try {
@@ -69,6 +84,21 @@ class FcmHandler {
               alertTier: (message.data['alert_tier'] as String?) ?? 'ADVISORY',
             ),
           );
+        } else if (type == 'SOS_STATUS_UPDATE' && onSosStatusUpdate != null) {
+          final incidentId = (message.data['incident_id'] as String?) ?? '';
+          final status = (message.data['status'] as String?) ?? 'OPEN';
+          final responder = message.data['assigned_to_name'] as String?;
+          final notes = (message.data['volunteer_notes'] as String?) ?? '';
+          if (incidentId.isNotEmpty) {
+            onSosStatusUpdate(
+              SosPushUpdate(
+                incidentId: incidentId,
+                status: status,
+                assignedToName: (responder != null && responder.isNotEmpty) ? responder : null,
+                volunteerNotes: notes,
+              ),
+            );
+          }
         }
       });
     } catch (_) {

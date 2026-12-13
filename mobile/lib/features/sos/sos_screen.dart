@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/models/hazard_models.dart';
@@ -15,6 +16,8 @@ class SosScreen extends StatefulWidget {
   final HazardZone? nearestZone;
   final LocalStorageService storage;
   final MobileApiClient apiClient;
+  final String? existingIncidentId;
+  final String? existingStatus;
 
   const SosScreen({
     super.key,
@@ -23,6 +26,8 @@ class SosScreen extends StatefulWidget {
     required this.nearestZone,
     required this.storage,
     required this.apiClient,
+    this.existingIncidentId,
+    this.existingStatus,
   });
 
   @override
@@ -30,6 +35,8 @@ class SosScreen extends StatefulWidget {
 }
 
 class _SosScreenState extends State<SosScreen> {
+  static const List<String> _steps = ['OPEN', 'ACKNOWLEDGED', 'DISPATCHED', 'RESOLVED'];
+
   int _countdown = 3;
   Timer? _timer;
   Timer? _pollTimer;
@@ -44,14 +51,29 @@ class _SosScreenState extends State<SosScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_countdown <= 1) {
-        t.cancel();
-        _dispatchSos();
-      } else {
-        setState(() => _countdown--);
-      }
-    });
+    if (widget.existingIncidentId != null && widget.existingIncidentId!.isNotEmpty) {
+      _sent = true;
+      _incidentId = widget.existingIncidentId;
+      _sosStatus = widget.existingStatus ?? 'OPEN';
+      _resumeTracking();
+    } else {
+      _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (_countdown <= 1) {
+          t.cancel();
+          _dispatchSos();
+        } else {
+          setState(() => _countdown--);
+        }
+      });
+    }
+  }
+
+  Future<void> _resumeTracking() async {
+    _deviceId = await widget.storage.getOrCreateDeviceId();
+    await _pollOnce();
+    if (_sosStatus != 'RESOLVED') {
+      _startStatusPolling();
+    }
   }
 
   Future<void> _dispatchSos() async {
@@ -75,6 +97,9 @@ class _SosScreenState extends State<SosScreen> {
     };
 
     final res = await widget.apiClient.submitSos(payload, const Uuid().v4());
+    if (res.delivered && res.incidentId != null) {
+      await widget.storage.saveActiveSos(res.incidentId!, res.status);
+    }
     if (!mounted) return;
     setState(() {
       _sent = true;
@@ -89,23 +114,40 @@ class _SosScreenState extends State<SosScreen> {
     }
   }
 
+  Future<void> _pollOnce() async {
+    if (_incidentId == null || _deviceId == null) return;
+    try {
+      final update = await widget.apiClient.fetchSosStatus(_incidentId!, _deviceId!);
+      if (update == null || !mounted) return;
+      final changed = update.status != _sosStatus || update.volunteerNotes != _volunteerNotes;
+      setState(() {
+        _sosStatus = update.status;
+        _assignedToName = update.assignedToName;
+        _volunteerNotes = update.volunteerNotes;
+      });
+      await widget.storage.saveActiveSos(_incidentId!, update.status);
+
+      if (changed && update.status != 'OPEN') {
+        HapticFeedback.heavyImpact();
+        final t = AppStrings(widget.locale);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: _statusColor(),
+            content: Text(_statusHeadline(t), style: const TextStyle(fontWeight: FontWeight.bold)),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+
+      if (update.status == 'RESOLVED') {
+        _pollTimer?.cancel();
+      }
+    } catch (_) {}
+  }
+
   void _startStatusPolling() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      if (_incidentId == null || _deviceId == null) return;
-      try {
-        final update = await widget.apiClient.fetchSosStatus(_incidentId!, _deviceId!);
-        if (update == null || !mounted) return;
-        setState(() {
-          _sosStatus = update.status;
-          _assignedToName = update.assignedToName;
-          _volunteerNotes = update.volunteerNotes;
-        });
-        if (update.status == 'RESOLVED') {
-          _pollTimer?.cancel();
-        }
-      } catch (_) {}
-    });
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollOnce());
   }
 
   String _statusHeadline(AppStrings t) {
@@ -119,6 +161,21 @@ class _SosScreenState extends State<SosScreen> {
         return t.isId ? 'SELESAI / TERATASI (RESOLVED)' : 'INCIDENT RESOLVED';
       default:
         return t.isId ? 'DITERIMA BPBD (OPEN)' : 'RECEIVED BY BPBD (OPEN)';
+    }
+  }
+
+  String _stepLabel(String step, bool isId) {
+    switch (step) {
+      case 'OPEN':
+        return isId ? 'Diterima BPBD' : 'Received';
+      case 'ACKNOWLEDGED':
+        return isId ? 'Dikonfirmasi' : 'Acknowledged';
+      case 'DISPATCHED':
+        return isId ? 'Tim Dikirim' : 'Dispatched';
+      case 'RESOLVED':
+        return isId ? 'Selesai' : 'Resolved';
+      default:
+        return step;
     }
   }
 
@@ -173,12 +230,13 @@ class _SosScreenState extends State<SosScreen> {
   Widget build(BuildContext context) {
     final t = AppStrings(widget.locale);
     final statusColor = _statusColor();
+    final currentIdx = _steps.indexOf(_sosStatus).clamp(0, _steps.length - 1);
 
     return Scaffold(
       backgroundColor: const Color(0xFF090D16),
       appBar: AppBar(title: Text(t.sosButton), backgroundColor: Colors.transparent),
       body: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: !_sent
               ? Column(
@@ -211,8 +269,8 @@ class _SosScreenState extends State<SosScreen> {
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(_statusIcon(), size: 72, color: statusColor),
-                    const SizedBox(height: 16),
+                    Icon(_statusIcon(), size: 68, color: statusColor),
+                    const SizedBox(height: 14),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       decoration: BoxDecoration(
@@ -223,16 +281,16 @@ class _SosScreenState extends State<SosScreen> {
                       child: Text(
                         _statusHeadline(t),
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: statusColor, fontSize: 15, fontWeight: FontWeight.w800),
+                        style: TextStyle(color: statusColor, fontSize: 14, fontWeight: FontWeight.w800),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Text(
                       '${widget.currentPos.lat.toStringAsFixed(5)}, ${widget.currentPos.lng.toStringAsFixed(5)}',
-                      style: const TextStyle(color: Colors.white70, fontFamily: 'JetBrains Mono'),
+                      style: const TextStyle(color: Colors.white70, fontFamily: 'JetBrains Mono', fontSize: 12),
                     ),
-                    if (_assignedToName != null || _volunteerNotes.isNotEmpty) ...[
-                      const SizedBox(height: 16),
+                    if (!_savedOffline) ...[
+                      const SizedBox(height: 20),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(14),
@@ -240,6 +298,47 @@ class _SosScreenState extends State<SosScreen> {
                           color: const Color(0xFF111827),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFF263248)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: List.generate(_steps.length, (i) {
+                            final step = _steps[i];
+                            final reached = i <= currentIdx;
+                            final isCurrent = i == currentIdx;
+                            return Padding(
+                              padding: EdgeInsets.only(bottom: i == _steps.length - 1 ? 0 : 10),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    reached ? Icons.check_circle : Icons.radio_button_unchecked,
+                                    size: 18,
+                                    color: reached ? statusColor : Colors.white24,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '${i + 1}. ${_stepLabel(step, t.isId)}',
+                                    style: TextStyle(
+                                      color: reached ? Colors.white : Colors.white38,
+                                      fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w500,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ],
+                    if (_assignedToName != null || _volunteerNotes.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF111827),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: statusColor.withValues(alpha: 0.45)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -274,13 +373,24 @@ class _SosScreenState extends State<SosScreen> {
                     const SizedBox(height: 24),
                     SizedBox(
                       height: 52,
-                      width: 240,
-                      child: OutlinedButton(
-                        onPressed: () {
+                      width: 260,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _sosStatus == 'RESOLVED' ? HazardColors.normal : const Color(0xFF1E293B),
+                        ),
+                        onPressed: () async {
                           _pollTimer?.cancel();
-                          Navigator.pop(context);
+                          if (_sosStatus == 'RESOLVED') {
+                            await widget.storage.clearActiveSos();
+                          }
+                          if (context.mounted) Navigator.pop(context);
                         },
-                        child: Text(t.isId ? 'Kembali ke Peta' : 'Back to Map'),
+                        child: Text(
+                          _sosStatus == 'RESOLVED'
+                              ? (t.isId ? 'Tutup & Selesai (Kembali ke Peta)' : 'Done · Back to Map')
+                              : (t.isId ? 'Kembali ke Peta (Pantau di Latar)' : 'Back to Map (Keep Tracking)'),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   ],

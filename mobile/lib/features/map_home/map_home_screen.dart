@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
@@ -56,6 +57,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
   DateTime? _silencedUntil;
   String _silenceCountdown = '';
   Timer? _countdownTimer;
+  Timer? _sosTrackerTimer;
+  String? _activeSosId;
+  String _activeSosStatus = 'OPEN';
   late final FcmHandler _fcmHandler;
   StreamSubscription<GeoCoordinate>? _posSub;
   StreamSubscription<List<ConnectivityResult>>? _connSub;
@@ -105,9 +109,132 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           ),
         );
       },
+      onSosStatusUpdate: (update) {
+        unawaited(
+          _applySosStatusUpdate(
+            update.incidentId,
+            update.status,
+            update.assignedToName,
+            update.volunteerNotes,
+          ),
+        );
+      },
     );
 
+    await _restoreActiveSos();
     _bindLocationStream();
+  }
+
+  Future<void> _restoreActiveSos() async {
+    final active = await widget.storage.getActiveSos();
+    if (!mounted) return;
+    if (active == null) {
+      _sosTrackerTimer?.cancel();
+      setState(() {
+        _activeSosId = null;
+        _activeSosStatus = 'OPEN';
+      });
+      return;
+    }
+    setState(() {
+      _activeSosId = active['incidentId'];
+      _activeSosStatus = active['lastStatus'] ?? 'OPEN';
+    });
+    _startSosTrackerPolling();
+  }
+
+  void _startSosTrackerPolling() {
+    _sosTrackerTimer?.cancel();
+    if (_activeSosId == null) return;
+    _sosTrackerTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      if (_activeSosId == null) {
+        _sosTrackerTimer?.cancel();
+        return;
+      }
+      try {
+        final deviceId = await widget.storage.getOrCreateDeviceId();
+        final update = await widget.apiClient.fetchSosStatus(_activeSosId!, deviceId);
+        if (update == null || !mounted) return;
+        await _applySosStatusUpdate(
+          _activeSosId!,
+          update.status,
+          update.assignedToName,
+          update.volunteerNotes,
+        );
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _applySosStatusUpdate(
+    String incidentId,
+    String newStatus,
+    String? assignedToName,
+    String volunteerNotes,
+  ) async {
+    if (incidentId != _activeSosId) return;
+    final changed = newStatus != _activeSosStatus;
+    if (!changed) return;
+
+    setState(() => _activeSosStatus = newStatus);
+    await widget.storage.saveActiveSos(incidentId, newStatus);
+
+    if (newStatus == 'RESOLVED') {
+      _sosTrackerTimer?.cancel();
+    }
+
+    if (!mounted) return;
+    if (newStatus == 'ACKNOWLEDGED' || newStatus == 'DISPATCHED' || newStatus == 'RESOLVED') {
+      HapticFeedback.heavyImpact();
+      final isId = widget.locale == 'id';
+      final title = newStatus == 'RESOLVED'
+          ? (isId ? '✅ Insiden SOS Selesai' : '✅ SOS Incident Resolved')
+          : newStatus == 'DISPATCHED'
+              ? (isId ? '🚑 Tim Relawan Dikirim!' : '🚑 Volunteers Dispatched!')
+              : (isId ? '📋 SOS Dikonfirmasi Petugas' : '📋 SOS Acknowledged');
+
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isId
+                    ? 'Status terbaru laporan SOS Anda: $newStatus'
+                    : 'Latest status for your SOS report: $newStatus',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              if (assignedToName != null && assignedToName.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('${isId ? "Petugas" : "Responder"}: $assignedToName'),
+              ],
+              if (volunteerNotes.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('${isId ? "Catatan" : "Notes"}: $volunteerNotes'),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+
+      if (newStatus == 'RESOLVED') {
+        await widget.storage.clearActiveSos();
+        if (mounted) {
+          setState(() {
+            _activeSosId = null;
+            _activeSosStatus = 'OPEN';
+          });
+        }
+      }
+    }
   }
 
   void _startSilenceCountdown(DateTime until) {
@@ -223,8 +350,8 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     );
   }
 
-  void _openSos(HazardZone? zone) {
-    Navigator.push(
+  Future<void> _openSos(HazardZone? zone, {String? existingId, String? existingStatus}) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => SosScreen(
@@ -233,14 +360,21 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           nearestZone: zone,
           storage: widget.storage,
           apiClient: widget.apiClient,
+          existingIncidentId: existingId,
+          existingStatus: existingStatus,
         ),
       ),
     );
+    await _restoreActiveSos();
+    if (_activeSosId == null) {
+      _sosTrackerTimer?.cancel();
+    }
   }
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _sosTrackerTimer?.cancel();
     _fcmHandler.dispose();
     _posSub?.cancel();
     _connSub?.cancel();
@@ -424,6 +558,29 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(12)),
                       child: Text(t.offlineModeBadge, style: const TextStyle(color: Colors.amber, fontSize: 11)),
+                    ),
+                  if (_activeSosId != null)
+                    GestureDetector(
+                      onTap: () => _openSos(
+                        _eval.primaryZone,
+                        existingId: _activeSosId,
+                        existingStatus: _activeSosStatus,
+                      ),
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: HazardColors.sosBeacon),
+                        ),
+                        child: Text(
+                          t.isId
+                              ? '🆘 SOS Aktif · $_activeSosStatus (Ketuk untuk detail)'
+                              : '🆘 Active SOS · $_activeSosStatus (Tap for details)',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                        ),
+                      ),
                     ),
                 ],
               ),

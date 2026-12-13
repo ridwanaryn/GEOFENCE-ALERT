@@ -78,7 +78,19 @@ test('Phase 7 E2E Demo Flow: Merapi Breach -> 1-Tap SOS -> Volunteer Triage -> A
     });
     assert.equal(breachRes.statusCode, 201);
 
-    // 3. Citizen sends 1-Tap SOS with optional profile -> Volunteer walks OPEN -> ACKNOWLEDGED -> DISPATCHED -> RESOLVED
+    // 3. Register citizen device token, send 1-Tap SOS -> Volunteer walks OPEN -> ACKNOWLEDGED -> DISPATCHED -> RESOLVED
+    const regRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/devices/register',
+      payload: {
+        device_id: '22222222-2222-4222-8222-222222222222',
+        fcm_token: 'mock-fcm-token-citizen',
+        platform: 'android',
+        locale: 'id',
+      },
+    });
+    assert.equal(regRes.statusCode, 200);
+
     const sosRes = await app.inject({
       method: 'POST',
       url: '/api/v1/sos',

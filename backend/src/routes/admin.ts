@@ -260,6 +260,13 @@ export async function registerAdminRoutes(
       volunteer_notes: updated.volunteerNotes,
       updated_at: updated.updatedAt,
     });
+    void deps.fcm.sendSosStatusUpdate({
+      incidentId: updated.id,
+      deviceId: updated.deviceId,
+      status: updated.status,
+      assignedToName: updated.assignedToName ?? null,
+      volunteerNotes: updated.volunteerNotes,
+    });
     return { incident: updated };
   });
 
