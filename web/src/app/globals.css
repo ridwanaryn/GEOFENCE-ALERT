@@ -7,21 +7,21 @@
 @tailwind utilities;
 
 :root {
-  --canvas: #f4f5f7;
-  --panel: #ffffff;
-  --elevated: #f8fafc;
-  --borderline: #e2e8f0;
+  --canvas: 244 245 247;
+  --panel: 255 255 255;
+  --elevated: 248 250 252;
+  --borderline: 226 232 240;
 }
 
 .dark {
-  --canvas: #0b111e;
-  --panel: #101727;
-  --elevated: #172033;
-  --borderline: #222e46;
+  --canvas: 11 17 30;
+  --panel: 16 23 39;
+  --elevated: 23 32 51;
+  --borderline: 34 46 70;
 }
 
 body {
-  background-color: var(--canvas);
+  background-color: rgb(var(--canvas));
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
