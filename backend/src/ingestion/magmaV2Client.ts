@@ -1,6 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { CreateZoneInput } from '../db/store.js';
 import { alertTierByVolcanoStatus, defaultRadiusByVolcanoStatus, extractRadiusMeters } from './radiusExtractor.js';
-import { RateLimitAndBreaker } from './rateLimiter.js';
+import { parseRetryAfterMs, RateLimitAndBreaker } from './rateLimiter.js';
 
 export type FetchLike = typeof fetch;
 
@@ -8,6 +10,16 @@ export interface MagmaTokenCache {
   token: string;
   expiresAtMs: number;
 }
+
+interface PersistedAuthState {
+  token?: string;
+  expiresAtMs?: number;
+  lastLoginAttemptMs?: number;
+  loginBlockedUntilMs?: number;
+}
+
+const LOGIN_COOLDOWN_MS = 3_600_000; // Strictly max 1 login attempt per hour per credential
+const EXPIRY_MARGIN_MS = 5 * 60_000; // Reuse token until 5 minutes before actual expiry
 
 interface MagmaVolcanoListItem {
   ga_code: string;
@@ -106,6 +118,10 @@ export function parseIndonesianCoords(text: string): { lat: number; lng: number 
 
 export class MagmaV2Client {
   private tokenCache: MagmaTokenCache | null = null;
+  private inflightLogin: Promise<string> | null = null;
+  private lastLoginAttemptMs = 0;
+  private loginBlockedUntilMs = 0;
+  private readonly tokenCachePath: string | null;
 
   constructor(
     private readonly baseUrl: string,
@@ -113,7 +129,40 @@ export class MagmaV2Client {
     private readonly secretKey: string,
     private readonly limiter: RateLimitAndBreaker,
     private readonly fetchImpl: FetchLike = fetch,
-  ) {}
+    tokenCachePath: string | null = path.resolve(process.cwd(), '.magma-token-cache.json'),
+  ) {
+    this.tokenCachePath = tokenCachePath;
+    this.loadPersistedState();
+  }
+
+  private loadPersistedState(): void {
+    if (!this.tokenCachePath || !fs.existsSync(this.tokenCachePath)) return;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.tokenCachePath, 'utf8')) as PersistedAuthState;
+      if (parsed.token && parsed.expiresAtMs && parsed.expiresAtMs - EXPIRY_MARGIN_MS > Date.now()) {
+        this.tokenCache = { token: parsed.token, expiresAtMs: parsed.expiresAtMs };
+      }
+      if (parsed.lastLoginAttemptMs) this.lastLoginAttemptMs = parsed.lastLoginAttemptMs;
+      if (parsed.loginBlockedUntilMs) this.loginBlockedUntilMs = parsed.loginBlockedUntilMs;
+    } catch {
+      // Ignore corrupt cache file
+    }
+  }
+
+  private savePersistedState(): void {
+    if (!this.tokenCachePath) return;
+    try {
+      const state: PersistedAuthState = {
+        token: this.tokenCache?.token,
+        expiresAtMs: this.tokenCache?.expiresAtMs,
+        lastLoginAttemptMs: this.lastLoginAttemptMs,
+        loginBlockedUntilMs: this.loginBlockedUntilMs,
+      };
+      fs.writeFileSync(this.tokenCachePath, JSON.stringify(state, null, 2), 'utf8');
+    } catch {
+      // Non-fatal in read-only containers
+    }
+  }
 
   hasCredentials(): boolean {
     return Boolean(this.appId && this.secretKey);
@@ -121,45 +170,89 @@ export class MagmaV2Client {
 
   private async getToken(): Promise<string> {
     const now = Date.now();
-    if (this.tokenCache && this.tokenCache.expiresAtMs - 86_400_000 > now) {
+    if (this.tokenCache && this.tokenCache.expiresAtMs - EXPIRY_MARGIN_MS > now) {
       return this.tokenCache.token;
     }
+
+    if (this.inflightLogin) {
+      return this.inflightLogin;
+    }
+
+    if (this.loginBlockedUntilMs > now) {
+      throw new Error(
+        `MAGMA login blocked by Retry-After until ${new Date(this.loginBlockedUntilMs).toISOString()}`,
+      );
+    }
+
+    if (this.lastLoginAttemptMs > 0 && now - this.lastLoginAttemptMs < LOGIN_COOLDOWN_MS) {
+      const nextAllowed = new Date(this.lastLoginAttemptMs + LOGIN_COOLDOWN_MS).toISOString();
+      throw new Error(`MAGMA login 1-hour cooldown active until ${nextAllowed}`);
+    }
+
     const guard = this.limiter.canCall('MAGMA_V2', now);
     if (!guard.allowed) {
       throw new Error(guard.reason ?? 'Rate limited');
     }
 
-    const url = `${this.baseUrl}/api/login/stakeholder?app_id=${encodeURIComponent(this.appId)}&secret_key=${encodeURIComponent(this.secretKey)}`;
-    this.limiter.recordCall(now);
-    const res = await this.fetchImpl(url, { method: 'POST' });
-    if (!res.ok) {
-      if (res.status === 429 || res.status >= 500) {
-        this.limiter.recordFailure('MAGMA_V2');
+    this.inflightLogin = (async () => {
+      const attemptNow = Date.now();
+      this.lastLoginAttemptMs = attemptNow;
+      this.savePersistedState();
+
+      const url = `${this.baseUrl}/api/login/stakeholder?app_id=${encodeURIComponent(this.appId)}&secret_key=${encodeURIComponent(this.secretKey)}`;
+      this.limiter.recordCall(attemptNow);
+      const res = await this.fetchImpl(url, { method: 'POST' });
+
+      if (!res.ok) {
+        const retryAfterMs = parseRetryAfterMs(res.headers.get('retry-after'), attemptNow);
+        if (res.status === 429 || res.status >= 500) {
+          const effectiveWait = retryAfterMs ?? LOGIN_COOLDOWN_MS;
+          this.loginBlockedUntilMs = attemptNow + effectiveWait;
+          this.limiter.recordFailure('MAGMA_V2', attemptNow, effectiveWait);
+          this.savePersistedState();
+        }
+        throw new Error(`MAGMA stakeholder login failed: HTTP ${res.status}`);
       }
-      throw new Error(`MAGMA stakeholder login failed: HTTP ${res.status}`);
-    }
-    const json = (await res.json()) as { token: string; expired_at?: string };
-    const expMs = json.expired_at ? Date.parse(json.expired_at.replace(' ', 'T') + 'Z') : now + 30 * 86_400_000;
-    this.tokenCache = { token: json.token, expiresAtMs: Number.isFinite(expMs) ? expMs : now + 30 * 86_400_000 };
-    this.limiter.recordSuccess('MAGMA_V2');
-    return this.tokenCache.token;
+
+      const json = (await res.json()) as { token: string; expired_at?: string };
+      const expMs = json.expired_at
+        ? Date.parse(json.expired_at.replace(' ', 'T') + 'Z')
+        : attemptNow + 30 * 86_400_000;
+      this.tokenCache = {
+        token: json.token,
+        expiresAtMs: Number.isFinite(expMs) ? expMs : attemptNow + 30 * 86_400_000,
+      };
+      this.loginBlockedUntilMs = 0;
+      this.savePersistedState();
+      this.limiter.recordSuccess('MAGMA_V2');
+      return this.tokenCache.token;
+    })().finally(() => {
+      this.inflightLogin = null;
+    });
+
+    return this.inflightLogin;
   }
 
-  private async getJson<T>(path: string): Promise<T> {
+  private async getJson<T>(pathStr: string): Promise<T> {
     const token = await this.getToken();
-    const guard = this.limiter.canCall('MAGMA_V2');
+    const now = Date.now();
+    const guard = this.limiter.canCall('MAGMA_V2', now);
     if (!guard.allowed) {
       throw new Error(guard.reason ?? 'Rate limited');
     }
-    this.limiter.recordCall();
-    const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
+    this.limiter.recordCall(now);
+    const res = await this.fetchImpl(`${this.baseUrl}${pathStr}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
     });
     if (!res.ok) {
-      if (res.status === 429 || res.status >= 500) {
-        this.limiter.recordFailure('MAGMA_V2');
+      if (res.status === 401) {
+        this.tokenCache = null;
+        this.savePersistedState();
+      } else if (res.status === 429 || res.status >= 500) {
+        const retryAfterMs = parseRetryAfterMs(res.headers.get('retry-after'), now);
+        this.limiter.recordFailure('MAGMA_V2', now, retryAfterMs);
       }
-      const err = new Error(`MAGMA v2 ${path} failed: HTTP ${res.status}`) as Error & { status?: number };
+      const err = new Error(`MAGMA v2 ${pathStr} failed: HTTP ${res.status}`) as Error & { status?: number };
       err.status = res.status;
       throw err;
     }

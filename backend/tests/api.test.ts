@@ -6,7 +6,7 @@ import { MemoryStore } from '../src/db/store.js';
 import { MagmaPublicClient } from '../src/ingestion/magmaPublicClient.js';
 import { MagmaV2Client, parseIndonesianCoords } from '../src/ingestion/magmaV2Client.js';
 import { extractRadiusMeters, resolveEffectiveRadius } from '../src/ingestion/radiusExtractor.js';
-import { RateLimitAndBreaker } from '../src/ingestion/rateLimiter.js';
+import { parseRetryAfterMs, RateLimitAndBreaker } from '../src/ingestion/rateLimiter.js';
 import { runIngestionCycle } from '../src/ingestion/scheduler.js';
 import { RealtimeHub } from '../src/realtime/socket.js';
 
@@ -338,4 +338,62 @@ test('parseIndonesianCoords, ground-movement 7-day escalation, and CAP 1.2 XML p
   assert.equal(capZone.source, 'MAGMA_CAP');
   assert.equal(capZone.defaultRadiusM, 10_000);
   assert.equal(capZone.lat, -8.108);
+});
+
+test('MAGMA login single-flight lock, <24h token reuse, 1h cooldown, and Retry-After enforcement', async () => {
+  assert.equal(parseRetryAfterMs('1800', 1000), 1_800_000);
+  const futureDate = new Date(Date.now() + 120_000).toUTCString();
+  const parsedDateMs = parseRetryAfterMs(futureDate);
+  assert.ok(parsedDateMs !== null && parsedDateMs > 100_000 && parsedDateMs <= 125_000);
+  assert.equal(parseRetryAfterMs('invalid'), null);
+
+  // 1. Cold-start Promise.all + short-lived token (6h remaining) triggers strictly 1 login
+  let loginCalls = 0;
+  const sixHoursLater = new Date(Date.now() + 6 * 3_600_000).toISOString().replace('T', ' ').slice(0, 19);
+  const limiter = new RateLimitAndBreaker(30);
+  const client = new MagmaV2Client(
+    'https://mock.local',
+    'app',
+    'sec',
+    limiter,
+    async (url) => {
+      const u = String(url);
+      if (u.includes('/api/login/stakeholder')) {
+        loginCalls++;
+        await new Promise((r) => setTimeout(r, 20));
+        return new Response(JSON.stringify({ token: 'tok-6h', expired_at: sixHoursLater }), { status: 200 });
+      }
+      if (u.includes('/api/v2/volcano/list')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (u.includes('/api/v2/volcano/var')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: null }), { status: 200 });
+    },
+    null,
+  );
+
+  await client.fetchVolcanoZones(); // Promise.all of list + var
+  await client.fetchLatestEruptionZone();
+  assert.equal(loginCalls, 1, 'Expected strictly 1 login call across concurrent + short-lived token reuse');
+
+  // 2. HTTP 429 with Retry-After blocks subsequent login attempts within cooldown
+  let rateLimitedCalls = 0;
+  const limiter2 = new RateLimitAndBreaker(30);
+  const client429 = new MagmaV2Client(
+    'https://mock.local',
+    'app',
+    'sec',
+    limiter2,
+    async () => {
+      rateLimitedCalls++;
+      return new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '1800' } });
+    },
+    null,
+  );
+
+  await assert.rejects(() => client429.fetchVolcanoZones(), /HTTP 429/);
+  await assert.rejects(() => client429.fetchVolcanoZones(), /Retry-After/);
+  assert.equal(rateLimitedCalls, 1, 'Retry-After should block repeated login attempts');
 });

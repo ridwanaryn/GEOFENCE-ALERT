@@ -53,6 +53,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
     cfg.MAGMA_SECRET_KEY,
     limiter,
     options.fetchImpl,
+    cfg.NODE_ENV === 'test' ? null : undefined,
   );
   const magmaPublic = new MagmaPublicClient(cfg.MAGMA_BASE_URL, limiter, options.fetchImpl);
   const bmkg = new BmkgClient(cfg.BMKG_BASE_URL, limiter, options.fetchImpl);
