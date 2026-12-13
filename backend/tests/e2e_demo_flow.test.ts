@@ -193,11 +193,39 @@ test('Phase 7 E2E Demo Flow: Merapi Breach -> 1-Tap SOS -> Volunteer Triage -> A
     });
     assert.equal(resetRes.statusCode, 200);
 
+    // 6. Manual emergency broadcast is delivered via public polling endpoint & realtime hub
+    const broadcastPost = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/broadcasts',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: {
+        title_id: 'PERINGATAN DINI BPBD',
+        title_en: 'BPBD EARLY WARNING',
+        body_id: 'Warga di lereng selatan segera evakuasi.',
+        body_en: 'Residents near the southern slope evacuate immediately.',
+        alert_tier: 'CRITICAL',
+      },
+    });
+    assert.equal(broadcastPost.statusCode, 201);
+
+    const broadcastGet = await app.inject({ method: 'GET', url: '/api/v1/broadcasts' });
+    assert.equal(broadcastGet.statusCode, 200);
+    const broadcasts = broadcastGet.json().broadcasts as Array<{
+      title_id: string;
+      body_id: string;
+      alert_tier: string;
+    }>;
+    assert.equal(broadcasts.length, 1);
+    assert.equal(broadcasts[0].title_id, 'PERINGATAN DINI BPBD');
+    assert.equal(broadcasts[0].body_id, 'Warga di lereng selatan segera evakuasi.');
+    assert.equal(broadcasts[0].alert_tier, 'CRITICAL');
+
     const eventNames = emitted.map((e) => e.event);
     assert.ok(eventNames.includes('breach:new'));
     assert.ok(eventNames.includes('sos:created'));
     assert.ok(eventNames.includes('sos:updated'));
     assert.ok(eventNames.includes('zone:updated'));
+    assert.ok(eventNames.includes('broadcast:sent'));
   } finally {
     await app.close();
   }

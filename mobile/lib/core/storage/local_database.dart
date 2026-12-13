@@ -15,6 +15,7 @@ class LocalStorageService {
   static const _zonesKey = 'local_hazard_zones_json';
   static const _outboxKey = 'local_outbox_queue_json';
   static const _activeSosKey = 'local_active_sos_json';
+  static const _seenBroadcastsKey = 'geofence_seen_broadcast_ids';
 
   final List<OutboxItem> _outbox = [];
 
@@ -133,6 +134,35 @@ class LocalStorageService {
   Future<void> clearActiveSos() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_activeSosKey);
+  }
+
+  Future<Set<String>> getSeenBroadcastIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_seenBroadcastsKey);
+    if (raw == null) return {};
+    try {
+      final list = jsonDecode(raw) as List;
+      return list.whereType<String>().toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> markBroadcastSeen(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_seenBroadcastsKey);
+    final ordered = <String>[];
+    if (raw != null) {
+      try {
+        ordered.addAll((jsonDecode(raw) as List).whereType<String>());
+      } catch (_) {}
+    }
+    ordered.remove(id);
+    ordered.insert(0, id);
+    if (ordered.length > 50) {
+      ordered.removeRange(50, ordered.length);
+    }
+    await prefs.setString(_seenBroadcastsKey, jsonEncode(ordered));
   }
 
   Future<List<OutboxItem>> loadOutbox() async {

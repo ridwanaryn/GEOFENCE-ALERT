@@ -7,6 +7,7 @@ import '../network/api_client.dart';
 import '../storage/local_database.dart';
 
 class ManualBroadcastMessage {
+  final String id;
   final String titleId;
   final String titleEn;
   final String bodyId;
@@ -14,6 +15,7 @@ class ManualBroadcastMessage {
   final String alertTier;
 
   const ManualBroadcastMessage({
+    required this.id,
     required this.titleId,
     required this.titleEn,
     required this.bodyId,
@@ -75,11 +77,15 @@ class FcmHandler {
         if (type == 'ZONE_SYNC') {
           await onZoneSync();
         } else if (type == 'MANUAL_BROADCAST') {
+          final titleId = (message.data['title_id'] as String?) ?? message.notification?.title ?? 'Peringatan BPBD';
+          final bodyId = (message.data['body_id'] as String?) ?? message.notification?.body ?? '';
+          final broadcastId = (message.data['broadcast_id'] as String?) ?? '$titleId:$bodyId';
           onManualBroadcast(
             ManualBroadcastMessage(
-              titleId: (message.data['title_id'] as String?) ?? message.notification?.title ?? 'Peringatan BPBD',
+              id: broadcastId,
+              titleId: titleId,
               titleEn: (message.data['title_en'] as String?) ?? message.notification?.title ?? 'BPBD Warning',
-              bodyId: (message.data['body_id'] as String?) ?? message.notification?.body ?? '',
+              bodyId: bodyId,
               bodyEn: (message.data['body_en'] as String?) ?? message.notification?.body ?? '',
               alertTier: (message.data['alert_tier'] as String?) ?? 'ADVISORY',
             ),

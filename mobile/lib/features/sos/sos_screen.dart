@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/models/hazard_models.dart';
 import '../../core/network/api_client.dart';
+import '../../core/notifications/local_notification_service.dart';
 import '../../core/storage/local_database.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
@@ -130,10 +131,33 @@ class _SosScreenState extends State<SosScreen> {
       if (changed && update.status != 'OPEN') {
         HapticFeedback.heavyImpact();
         final t = AppStrings(widget.locale);
+        final headline = _statusHeadline(t);
+        final notifTitle = update.status == 'RESOLVED'
+            ? (t.isId ? '✅ Insiden SOS Selesai' : '✅ SOS Incident Resolved')
+            : update.status == 'DISPATCHED'
+                ? (t.isId ? '🚑 Tim Relawan Dikirim!' : '🚑 Volunteers Dispatched!')
+                : (t.isId ? '📋 SOS Dikonfirmasi Petugas' : '📋 SOS Acknowledged');
+        final notifBodyParts = <String>[
+          headline,
+          if (update.assignedToName != null && update.assignedToName!.isNotEmpty)
+            '${t.isId ? "Petugas" : "Responder"}: ${update.assignedToName}',
+          if (update.volunteerNotes.isNotEmpty) update.volunteerNotes,
+        ];
+        unawaited(
+          LocalNotificationService.instance.showSosStatusNotification(
+            incidentId: _incidentId!,
+            status: update.status,
+            title: notifTitle,
+            body: notifBodyParts.join(' · '),
+          ),
+        );
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: _statusColor(),
-            content: Text(_statusHeadline(t), style: const TextStyle(fontWeight: FontWeight.bold)),
+            content: Text(
+              update.volunteerNotes.isNotEmpty ? '$headline · ${update.volunteerNotes}' : headline,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             duration: const Duration(seconds: 4),
           ),
         );

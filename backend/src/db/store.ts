@@ -97,6 +97,7 @@ export interface DataStore {
     patch: { status?: SosStatus; assignedTo?: string | null; volunteerNotes?: string },
   ): Promise<SosIncident | null>;
   createBroadcastAlert(input: Omit<BroadcastAlert, 'id' | 'sentAt'>): Promise<BroadcastAlert>;
+  listBroadcastAlerts(since?: string, limit?: number): Promise<BroadcastAlert[]>;
   logApiSync(input: {
     provider: string;
     status: SyncStatus;
@@ -346,6 +347,14 @@ export class MemoryStore implements DataStore {
     };
     this.broadcasts.unshift(alert);
     return alert;
+  }
+
+  async listBroadcastAlerts(since?: string, limit = 20): Promise<BroadcastAlert[]> {
+    const sinceMs = since ? Date.parse(since) : Number.NaN;
+    const filtered = Number.isFinite(sinceMs)
+      ? this.broadcasts.filter((b) => Date.parse(b.sentAt) > sinceMs)
+      : this.broadcasts;
+    return filtered.slice(0, limit);
   }
 
   async logApiSync(input: {
@@ -896,6 +905,21 @@ export class PostgresStore implements DataStore {
     };
   }
 
+  private mapBroadcastRow(r: Record<string, unknown>): BroadcastAlert {
+    return {
+      id: r.id as string,
+      createdBy: (r.created_by as string | null) ?? '',
+      titleId: r.title_id as string,
+      titleEn: r.title_en as string,
+      bodyId: r.body_id as string,
+      bodyEn: r.body_en as string,
+      alertTier: r.alert_tier as 'CRITICAL' | 'ADVISORY',
+      targetProvince: (r.target_province as string | null) ?? null,
+      hazardZoneId: (r.hazard_zone_id as string | null) ?? null,
+      sentAt: new Date(r.sent_at as string | Date).toISOString(),
+    };
+  }
+
   async createBroadcastAlert(input: Omit<BroadcastAlert, 'id' | 'sentAt'>): Promise<BroadcastAlert> {
     const { rows } = await this.pool.query(
       `INSERT INTO broadcast_alerts (created_by, title_id, title_en, body_id, body_en, alert_tier, target_province, hazard_zone_id)
@@ -912,19 +936,21 @@ export class PostgresStore implements DataStore {
         input.hazardZoneId,
       ],
     );
-    const r = rows[0];
-    return {
-      id: r.id,
-      createdBy: r.created_by,
-      titleId: r.title_id,
-      titleEn: r.title_en,
-      bodyId: r.body_id,
-      bodyEn: r.body_en,
-      alertTier: r.alert_tier,
-      targetProvince: r.target_province,
-      hazardZoneId: r.hazard_zone_id,
-      sentAt: new Date(r.sent_at).toISOString(),
-    };
+    return this.mapBroadcastRow(rows[0]);
+  }
+
+  async listBroadcastAlerts(since?: string, limit = 20): Promise<BroadcastAlert[]> {
+    const sinceMs = since ? Date.parse(since) : Number.NaN;
+    const { rows } = Number.isFinite(sinceMs)
+      ? await this.pool.query(
+          `SELECT * FROM broadcast_alerts WHERE sent_at > $1 ORDER BY sent_at DESC LIMIT $2`,
+          [new Date(sinceMs).toISOString(), limit],
+        )
+      : await this.pool.query(
+          `SELECT * FROM broadcast_alerts ORDER BY sent_at DESC LIMIT $1`,
+          [limit],
+        );
+    return rows.map((r) => this.mapBroadcastRow(r));
   }
 
   async logApiSync(input: {
