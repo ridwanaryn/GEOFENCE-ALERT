@@ -3,6 +3,7 @@
 .env.local
 .env.*.local
 *firebase-adminsdk*.json
+.magma-token-cache.json
 .DS_Store
 
 # Node / TypeScript (backend & web)

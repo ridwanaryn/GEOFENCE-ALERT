@@ -1,6 +1,6 @@
 /**
- * Hourly API rate-limit guard + per-provider circuit breaker (5m -> 15m -> 30m).
- * Protects MAGMA Open API v2 / Public endpoints from exceeding hourly request quotas.
+ * Hourly API rate-limit guard + per-provider circuit breaker (5m -> 15m -> 30m)
+ * with HTTP Retry-After header support.
  */
 export interface ProviderBreakerState {
   failures: number;
@@ -8,6 +8,22 @@ export interface ProviderBreakerState {
 }
 
 const BACKOFF_STEPS_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000];
+
+export function parseRetryAfterMs(headerValue: string | null, nowMs = Date.now()): number | null {
+  if (!headerValue) return null;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return null;
+
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+  }
+
+  const targetMs = Date.parse(trimmed);
+  if (!Number.isFinite(targetMs)) return null;
+  const diff = targetMs - nowMs;
+  return diff > 0 ? diff : null;
+}
 
 export class RateLimitAndBreaker {
   private callTimestamps: number[] = [];
@@ -49,11 +65,15 @@ export class RateLimitAndBreaker {
     this.breakers.delete(provider);
   }
 
-  recordFailure(provider: string, nowMs = Date.now()): number {
+  recordFailure(provider: string, nowMs = Date.now(), retryAfterMs?: number | null): number {
     const curr = this.breakers.get(provider) ?? { failures: 0, openUntilMs: 0 };
     const failures = curr.failures + 1;
     const stepIdx = Math.min(failures - 1, BACKOFF_STEPS_MS.length - 1);
-    const openUntilMs = nowMs + BACKOFF_STEPS_MS[stepIdx];
+    const delayMs =
+      retryAfterMs !== null && retryAfterMs !== undefined && retryAfterMs > 0
+        ? retryAfterMs
+        : BACKOFF_STEPS_MS[stepIdx];
+    const openUntilMs = nowMs + delayMs;
     this.breakers.set(provider, { failures, openUntilMs });
     return openUntilMs;
   }
