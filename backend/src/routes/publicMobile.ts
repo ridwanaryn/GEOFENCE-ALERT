@@ -198,4 +198,28 @@ export async function registerPublicMobileRoutes(
 
     return reply.code(201).send({ incident_id: created.id, status: created.status, incident: created });
   });
+
+  app.get('/api/v1/sos/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { device_id: deviceId } = request.query as { device_id?: string };
+    if (!deviceId) {
+      return reply.code(400).send({ error: 'device_id query parameter is required' });
+    }
+
+    const incident = await deps.store.getSosIncidentById(id);
+    if (!incident) {
+      return reply.code(404).send({ error: 'SOS incident not found' });
+    }
+    if (incident.deviceId !== deviceId) {
+      return reply.code(403).send({ error: 'Forbidden: device_id does not match incident owner' });
+    }
+
+    return {
+      id: incident.id,
+      status: incident.status,
+      assigned_to_name: incident.assignedToName ?? null,
+      volunteer_notes: incident.volunteerNotes,
+      updated_at: incident.updatedAt,
+    };
+  });
 }
