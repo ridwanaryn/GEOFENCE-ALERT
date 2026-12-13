@@ -17,11 +17,13 @@ export function BroadcastComposer({ open, onClose, onSent }: BroadcastComposerPr
   const [bodyEn, setBodyEn] = useState('Residents near the southern slope evacuate to safe ground.');
   const [tier, setTier] = useState<'CRITICAL' | 'ADVISORY'>('CRITICAL');
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
 
   if (!open) return null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setError('');
     setSending(true);
     try {
       await sendBroadcast({
@@ -33,14 +35,22 @@ export function BroadcastComposer({ open, onClose, onSent }: BroadcastComposerPr
       });
       onSent();
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengirim siaran darurat');
     } finally {
       setSending(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-panel border border-borderline rounded-xl p-6 shadow-2xl">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[1300] bg-black/70 flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-panel border border-borderline rounded-xl p-6 shadow-2xl"
+      >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2 text-white font-bold">
             <Megaphone className="w-4 h-4 text-red-400" />
@@ -103,10 +113,15 @@ export function BroadcastComposer({ open, onClose, onSent }: BroadcastComposerPr
               <option value="ADVISORY">ADVISORY</option>
             </select>
           </div>
+          {error && (
+            <div className="text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-2.5">
+              {error}
+            </div>
+          )}
           <button
             type="submit"
             disabled={sending}
-            className="w-full py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-sm"
+            className="w-full py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-semibold text-sm disabled:opacity-60"
           >
             {sending ? 'Mengirim...' : 'Kirim Siaran Sekarang'}
           </button>

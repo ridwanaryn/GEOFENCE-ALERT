@@ -28,11 +28,13 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
     zone?.properties.rekomendasi_id || 'Jauhi area berbahaya sesuai arahan petugas BPBD.',
   );
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   if (!zone && !pendingShape) return null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setError('');
     setSaving(true);
     try {
       if (zone) {
@@ -54,14 +56,22 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
       }
       onSaved();
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan zona');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-panel border border-borderline rounded-xl p-6 shadow-2xl">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[1300] bg-black/70 flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-panel border border-borderline rounded-xl p-6 shadow-2xl"
+      >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold text-white">
             {zone ? `Override: ${zone.properties.name}` : 'Buat Zona Bahaya Kustom BPBD'}
@@ -124,6 +134,12 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
                 onChange={(e) => setRekomendasiId(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-elevated border border-borderline text-sm text-white"
               />
+            </div>
+          )}
+
+          {error && (
+            <div className="text-xs text-red-400 bg-red-950/50 border border-red-800/60 rounded-lg p-2.5">
+              {error}
             </div>
           )}
 

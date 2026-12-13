@@ -37,7 +37,7 @@ export function FeedHealthPopover({ overview, offlineFallback }: FeedHealthPopov
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 bg-panel border border-borderline rounded-xl shadow-2xl p-3.5 z-50 space-y-3 text-left">
+        <div className="absolute right-0 mt-2 w-80 bg-panel border border-borderline rounded-xl shadow-2xl p-3.5 z-[1200] space-y-3 text-left">
           <div className="flex items-center justify-between">
             <p className="text-[11px] font-mono uppercase text-slate-400">API Quota &amp; Sync Logs</p>
             <span className="text-[11px] font-mono text-accent">
