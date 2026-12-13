@@ -32,9 +32,14 @@ class SosScreen extends StatefulWidget {
 class _SosScreenState extends State<SosScreen> {
   int _countdown = 3;
   Timer? _timer;
+  Timer? _pollTimer;
   bool _sent = false;
   bool _savedOffline = false;
-  String _statusLabel = '';
+  String? _incidentId;
+  String? _deviceId;
+  String _sosStatus = 'OPEN';
+  String? _assignedToName;
+  String _volunteerNotes = '';
 
   @override
   void initState() {
@@ -50,7 +55,6 @@ class _SosScreenState extends State<SosScreen> {
   }
 
   Future<void> _dispatchSos() async {
-    final t = AppStrings(widget.locale);
     final deviceId = await widget.storage.getOrCreateDeviceId();
     final profile = await widget.storage.getSosProfile();
     int? batteryPct;
@@ -70,13 +74,80 @@ class _SosScreenState extends State<SosScreen> {
       'triggered_at': DateTime.now().toUtc().toIso8601String(),
     };
 
-    final delivered = await widget.apiClient.postOrQueue('/api/v1/sos', payload, const Uuid().v4());
+    final res = await widget.apiClient.submitSos(payload, const Uuid().v4());
     if (!mounted) return;
     setState(() {
       _sent = true;
-      _savedOffline = !delivered;
-      _statusLabel = delivered ? (t.isId ? 'DITERIMA BPBD (OPEN)' : 'RECEIVED BY BPBD (OPEN)') : t.offlineOutboxNotice;
+      _savedOffline = !res.delivered;
+      _incidentId = res.incidentId;
+      _deviceId = deviceId;
+      _sosStatus = res.status;
     });
+
+    if (res.delivered && res.incidentId != null) {
+      _startStatusPolling();
+    }
+  }
+
+  void _startStatusPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
+      if (_incidentId == null || _deviceId == null) return;
+      try {
+        final update = await widget.apiClient.fetchSosStatus(_incidentId!, _deviceId!);
+        if (update == null || !mounted) return;
+        setState(() {
+          _sosStatus = update.status;
+          _assignedToName = update.assignedToName;
+          _volunteerNotes = update.volunteerNotes;
+        });
+        if (update.status == 'RESOLVED') {
+          _pollTimer?.cancel();
+        }
+      } catch (_) {}
+    });
+  }
+
+  String _statusHeadline(AppStrings t) {
+    if (_savedOffline) return t.offlineOutboxNotice;
+    switch (_sosStatus) {
+      case 'ACKNOWLEDGED':
+        return t.isId ? 'DIKONFIRMASI PETUGAS (ACKNOWLEDGED)' : 'ACKNOWLEDGED BY TEAM';
+      case 'DISPATCHED':
+        return t.isId ? 'RELAWAN MENUJU LOKASI (DISPATCHED)' : 'VOLUNTEERS DISPATCHED';
+      case 'RESOLVED':
+        return t.isId ? 'SELESAI / TERATASI (RESOLVED)' : 'INCIDENT RESOLVED';
+      default:
+        return t.isId ? 'DITERIMA BPBD (OPEN)' : 'RECEIVED BY BPBD (OPEN)';
+    }
+  }
+
+  IconData _statusIcon() {
+    if (_savedOffline) return Icons.cloud_off;
+    switch (_sosStatus) {
+      case 'ACKNOWLEDGED':
+        return Icons.mark_chat_read;
+      case 'DISPATCHED':
+        return Icons.local_shipping;
+      case 'RESOLVED':
+        return Icons.verified;
+      default:
+        return Icons.check_circle;
+    }
+  }
+
+  Color _statusColor() {
+    if (_savedOffline) return HazardColors.advisory;
+    switch (_sosStatus) {
+      case 'ACKNOWLEDGED':
+        return HazardColors.advisory;
+      case 'DISPATCHED':
+        return const Color(0xFF38BDF8);
+      case 'RESOLVED':
+        return HazardColors.normal;
+      default:
+        return HazardColors.sosBeacon;
+    }
   }
 
   Future<void> _launchSmsFallback() async {
@@ -84,7 +155,8 @@ class _SosScreenState extends State<SosScreen> {
       scheme: 'sms',
       path: '112',
       queryParameters: {
-        'body': 'SOS GEOFENCE-ALERT! Lat:${widget.currentPos.lat.toStringAsFixed(5)}, Lng:${widget.currentPos.lng.toStringAsFixed(5)} (${widget.nearestZone?.name ?? "Darurat"})',
+        'body':
+            'SOS GEOFENCE-ALERT! Lat:${widget.currentPos.lat.toStringAsFixed(5)}, Lng:${widget.currentPos.lng.toStringAsFixed(5)} (${widget.nearestZone?.name ?? "Darurat"})',
       },
     );
     await launchUrl(uri);
@@ -93,12 +165,15 @@ class _SosScreenState extends State<SosScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _pollTimer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final t = AppStrings(widget.locale);
+    final statusColor = _statusColor();
+
     return Scaffold(
       backgroundColor: const Color(0xFF090D16),
       appBar: AppBar(title: Text(t.sosButton), backgroundColor: Colors.transparent),
@@ -136,20 +211,57 @@ class _SosScreenState extends State<SosScreen> {
               : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      _savedOffline ? Icons.cloud_off : Icons.check_circle,
-                      size: 72,
-                      color: _savedOffline ? HazardColors.advisory : HazardColors.normal,
-                    ),
+                    Icon(_statusIcon(), size: 72, color: statusColor),
                     const SizedBox(height: 16),
-                    Text(_statusLabel, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: statusColor.withValues(alpha: 0.6)),
+                      ),
+                      child: Text(
+                        _statusHeadline(t),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: statusColor, fontSize: 15, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Text(
                       '${widget.currentPos.lat.toStringAsFixed(5)}, ${widget.currentPos.lng.toStringAsFixed(5)}',
                       style: const TextStyle(color: Colors.white70, fontFamily: 'JetBrains Mono'),
                     ),
+                    if (_assignedToName != null || _volunteerNotes.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF111827),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF263248)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_assignedToName != null)
+                              Text(
+                                '${t.isId ? "Petugas" : "Responder"}: $_assignedToName',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                              ),
+                            if (_volunteerNotes.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                _volunteerNotes,
+                                style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                     if (_savedOffline) ...[
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
                       SizedBox(
                         height: 56,
                         child: FilledButton.icon(
@@ -159,6 +271,18 @@ class _SosScreenState extends State<SosScreen> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      height: 52,
+                      width: 240,
+                      child: OutlinedButton(
+                        onPressed: () {
+                          _pollTimer?.cancel();
+                          Navigator.pop(context);
+                        },
+                        child: Text(t.isId ? 'Kembali ke Peta' : 'Back to Map'),
+                      ),
+                    ),
                   ],
                 ),
         ),

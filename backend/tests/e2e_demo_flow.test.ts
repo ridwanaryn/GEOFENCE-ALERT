@@ -96,6 +96,13 @@ test('Phase 7 E2E Demo Flow: Merapi Breach -> 1-Tap SOS -> Volunteer Triage -> A
     assert.equal(sosRes.statusCode, 201);
     const sosId = sosRes.json().incident_id;
 
+    // Verify wrong device_id gets 403 on GET /api/v1/sos/:id
+    const wrongDeviceRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/sos/${sosId}?device_id=99999999-9999-4999-8999-999999999999`,
+    });
+    assert.equal(wrongDeviceRes.statusCode, 403);
+
     for (const status of ['ACKNOWLEDGED', 'DISPATCHED', 'RESOLVED'] as const) {
       const patchRes = await app.inject({
         method: 'PATCH',
@@ -105,6 +112,15 @@ test('Phase 7 E2E Demo Flow: Merapi Breach -> 1-Tap SOS -> Volunteer Triage -> A
       });
       assert.equal(patchRes.statusCode, 200);
       assert.equal(patchRes.json().incident.status, status);
+
+      const pollRes = await app.inject({
+        method: 'GET',
+        url: `/api/v1/sos/${sosId}?device_id=22222222-2222-4222-8222-222222222222`,
+      });
+      assert.equal(pollRes.statusCode, 200);
+      assert.equal(pollRes.json().status, status);
+      assert.equal(pollRes.json().volunteer_notes, `Step ${status}`);
+      assert.ok(pollRes.json().assigned_to_name);
     }
 
     // 4. BPBD Admin overrides Merapi radius & creates custom polygon -> reflected in mobile snapshot

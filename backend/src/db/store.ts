@@ -90,6 +90,7 @@ export interface DataStore {
   insertBreaches(items: CreateBreachInput[]): Promise<BreachEvent[]>;
   listBreaches(limit?: number, tier?: string): Promise<BreachEvent[]>;
   createSosIncident(input: CreateSosInput): Promise<SosIncident>;
+  getSosIncidentById(id: string): Promise<SosIncident | null>;
   listSosIncidents(statuses?: SosStatus[]): Promise<SosIncident[]>;
   updateSosIncident(
     id: string,
@@ -298,6 +299,10 @@ export class MemoryStore implements DataStore {
     };
     this.sosList.unshift(sos);
     return sos;
+  }
+
+  async getSosIncidentById(id: string): Promise<SosIncident | null> {
+    return this.sosList.find((s) => s.id === id) ?? null;
   }
 
   async listSosIncidents(statuses?: SosStatus[]): Promise<SosIncident[]> {
@@ -772,6 +777,39 @@ export class PostgresStore implements DataStore {
       status: r.status,
       assignedTo: r.assigned_to,
       assignedToName: null,
+      volunteerNotes: r.volunteer_notes,
+      isSimulated: Boolean(r.is_simulated),
+      triggeredAt: new Date(r.triggered_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    };
+  }
+
+  async getSosIncidentById(id: string): Promise<SosIncident | null> {
+    const { rows } = await this.pool.query(
+      `SELECT s.*, hz.name AS hazard_name, u.full_name AS assigned_to_name,
+              ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng
+       FROM sos_incidents s
+       LEFT JOIN hazard_zones hz ON hz.id = s.hazard_zone_id
+       LEFT JOIN users u ON u.id = s.assigned_to
+       WHERE s.id = $1
+       LIMIT 1`,
+      [id],
+    );
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      deviceId: r.device_id,
+      hazardZoneId: r.hazard_zone_id,
+      hazardName: r.hazard_name ?? null,
+      lat: Number(r.lat),
+      lng: Number(r.lng),
+      accuracyM: r.accuracy_m !== null ? Number(r.accuracy_m) : null,
+      batteryPct: r.battery_pct !== null ? Number(r.battery_pct) : null,
+      sosProfile: r.sos_profile ?? null,
+      status: r.status,
+      assignedTo: r.assigned_to,
+      assignedToName: r.assigned_to_name ?? null,
       volunteerNotes: r.volunteer_notes,
       isSimulated: Boolean(r.is_simulated),
       triggeredAt: new Date(r.triggered_at).toISOString(),
