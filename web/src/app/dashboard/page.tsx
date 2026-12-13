@@ -162,7 +162,7 @@ export default function DashboardPage() {
   return (
     <div className="h-screen w-screen flex flex-col bg-canvas text-slate-100 overflow-hidden">
       {/* Top KPI Command Bar */}
-      <header className="h-14 shrink-0 bg-panel border-b border-borderline px-4 flex items-center justify-between gap-4">
+      <header className="relative z-[1100] h-14 shrink-0 bg-panel border-b border-borderline px-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-500">
             <ShieldAlert className="w-5 h-5" />
@@ -265,7 +265,7 @@ export default function DashboardPage() {
           onFocusCoords={(lat, lng) => setFocusCoords([lat, lng])}
         />
 
-        <main className="flex-1 relative min-w-0">
+        <main className="flex-1 relative min-w-0 isolate z-0">
           <HazardMap
             zones={zones}
             breaches={breaches}

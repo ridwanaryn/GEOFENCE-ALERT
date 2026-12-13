@@ -35,7 +35,7 @@ export function DemoController({ onApplied }: DemoControllerProps) {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-64 bg-panel border border-borderline rounded-xl shadow-2xl p-3 z-50 space-y-2">
+        <div className="absolute right-0 mt-2 w-64 bg-panel border border-borderline rounded-xl shadow-2xl p-3 z-[1200] space-y-2">
           <p className="text-[11px] font-mono uppercase text-slate-400">Backend Demo Scenarios</p>
           <button
             type="button"
