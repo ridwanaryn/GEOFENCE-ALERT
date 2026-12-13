@@ -66,17 +66,17 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[1300] bg-zinc-950/50 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1300] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white border border-zinc-200 text-zinc-900 rounded-2xl p-6 shadow-2xl"
+        className="w-full max-w-md bg-panel border border-borderline text-slate-900 dark:text-slate-100 rounded-2xl p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-bold text-zinc-900">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
             {zone ? `Override: ${zone.properties.name}` : 'Buat Zona Bahaya Kustom BPBD'}
           </h2>
-          <button type="button" onClick={onClose} className="text-zinc-400 hover:text-zinc-700">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700 dark:hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -84,21 +84,22 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
         <form onSubmit={handleSubmit} className="space-y-4">
           {!zone && (
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">Nama Zona</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nama Zona</label>
               <input
                 type="text"
                 required
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:outline-none focus:border-accent"
+                className="w-full px-3 py-2 rounded-lg bg-elevated border border-borderline text-sm text-slate-900 dark:text-white focus:outline-none focus:border-accent"
               />
             </div>
           )}
 
           {(zone || pendingShape?.kind === 'circle') && (
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">
-                Radius Eksklusi: <span className="font-mono font-semibold text-teal-700">{radiusKm} km</span>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Radius Eksklusi:{' '}
+                <span className="font-mono font-semibold text-teal-600 dark:text-teal-400">{radiusKm} km</span>
               </label>
               <input
                 type="range"
@@ -114,11 +115,13 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
           )}
 
           <div>
-            <label className="block text-xs font-medium text-zinc-700 mb-1">Tingkat Peringatan (Alert Tier)</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Tingkat Peringatan (Alert Tier)
+            </label>
             <select
               value={tier}
               onChange={(e) => setTier(e.target.value as AlertTier)}
-              className="w-full px-3 py-2 rounded-lg bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:outline-none focus:border-accent"
+              className="w-full px-3 py-2 rounded-lg bg-elevated border border-borderline text-sm text-slate-900 dark:text-white focus:outline-none focus:border-accent"
             >
               <option value="CRITICAL">Tier 1 — CRITICAL (Bypass Silent Mode)</option>
               <option value="ADVISORY">Tier 2 — ADVISORY (Banner / Notifikasi)</option>
@@ -127,18 +130,20 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
 
           {!zone && (
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">Instruksi Resmi (ID)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Instruksi Resmi (ID)
+              </label>
               <textarea
                 rows={3}
                 value={rekomendasiId}
                 onChange={(e) => setRekomendasiId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:outline-none focus:border-accent"
+                className="w-full px-3 py-2 rounded-lg bg-elevated border border-borderline text-sm text-slate-900 dark:text-white focus:outline-none focus:border-accent"
               />
             </div>
           )}
 
           {error && (
-            <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">
+            <div className="text-xs text-red-700 bg-red-50 border border-red-200 dark:text-red-300 dark:bg-red-950/50 dark:border-red-700/50 rounded-lg p-2.5">
               {error}
             </div>
           )}
@@ -146,7 +151,7 @@ export function ZoneOverrideModal({ zone, pendingShape, onClose, onSaved }: Zone
           <button
             type="submit"
             disabled={saving}
-            className="w-full py-2.5 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-semibold text-sm shadow-sm disabled:opacity-60 transition"
+            className="w-full py-2.5 rounded-lg bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-semibold text-sm shadow-sm disabled:opacity-60 transition"
           >
             {saving ? 'Menyimpan...' : 'Simpan & Push ke Ponsel'}
           </button>

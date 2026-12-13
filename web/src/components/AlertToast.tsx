@@ -50,7 +50,7 @@ export function AlertToastStack({ toasts, onDismiss, onInspectCoords }: AlertToa
           className={`rounded-xl border p-3.5 shadow-2xl backdrop-blur ${
             toast.kind === 'SOS'
               ? 'bg-rose-600 border-rose-400 text-white'
-              : 'bg-white/95 border-amber-400 text-zinc-900'
+              : 'bg-panel/95 border-amber-400/70 text-slate-900 dark:text-slate-100'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
@@ -58,7 +58,7 @@ export function AlertToastStack({ toasts, onDismiss, onInspectCoords }: AlertToa
               {toast.kind === 'SOS' ? (
                 <Siren className="w-4 h-4 text-white shrink-0" />
               ) : (
-                <Megaphone className="w-4 h-4 text-amber-600 shrink-0" />
+                <Megaphone className="w-4 h-4 text-amber-500 shrink-0" />
               )}
               <span>{toast.title}</span>
             </div>
@@ -66,13 +66,19 @@ export function AlertToastStack({ toasts, onDismiss, onInspectCoords }: AlertToa
               type="button"
               onClick={() => onDismiss(toast.id)}
               className={
-                toast.kind === 'SOS' ? 'text-rose-100 hover:text-white' : 'text-zinc-400 hover:text-zinc-700'
+                toast.kind === 'SOS'
+                  ? 'text-rose-100 hover:text-white'
+                  : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'
               }
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <p className={`text-xs mt-1.5 leading-relaxed ${toast.kind === 'SOS' ? 'text-rose-50' : 'text-zinc-700'}`}>
+          <p
+            className={`text-xs mt-1.5 leading-relaxed ${
+              toast.kind === 'SOS' ? 'text-rose-50' : 'text-slate-700 dark:text-slate-300'
+            }`}
+          >
             {toast.body}
           </p>
           {toast.lat !== undefined && toast.lng !== undefined && onInspectCoords && (
@@ -85,7 +91,7 @@ export function AlertToastStack({ toasts, onDismiss, onInspectCoords }: AlertToa
               className={`mt-2 text-[11px] font-mono font-semibold px-2 py-0.5 rounded transition ${
                 toast.kind === 'SOS'
                   ? 'bg-white/20 hover:bg-white/30 text-white'
-                  : 'bg-teal-50 hover:bg-teal-100 text-teal-700'
+                  : 'bg-teal-50 hover:bg-teal-100 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-900/60'
               }`}
             >
               Lokasi Peta ({toast.lat.toFixed(4)}, {toast.lng.toFixed(4)}) →

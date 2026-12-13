@@ -11,6 +11,7 @@ interface HazardMapProps {
   sosList: SosItem[];
   showWms: boolean;
   isAdmin: boolean;
+  theme?: 'dark' | 'light';
   focusCoords: [number, number] | null;
   onSelectZone: (zone: HazardZoneFeature) => void;
   onSelectSos: (sos: SosItem) => void;
@@ -37,6 +38,7 @@ export default function HazardMap({
   sosList,
   showWms,
   isAdmin,
+  theme = 'dark',
   focusCoords,
   onSelectZone,
   onSelectSos,
@@ -44,6 +46,7 @@ export default function HazardMap({
 }: HazardMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const baseTileLayerRef = useRef<L.TileLayer | null>(null);
   const zonesLayerRef = useRef<L.LayerGroup | null>(null);
   const incidentsLayerRef = useRef<L.LayerGroup | null>(null);
   const wmsLayerRef = useRef<L.TileLayer.WMS | null>(null);
@@ -58,11 +61,12 @@ export default function HazardMap({
       zoomControl: true,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
-      className: 'geo-osm-tiles',
+      className: 'dark-osm-tiles',
     }).addTo(map);
+    baseTileLayerRef.current = tileLayer;
 
     zonesLayerRef.current = L.layerGroup().addTo(map);
     incidentsLayerRef.current = L.layerGroup().addTo(map);
@@ -71,12 +75,20 @@ export default function HazardMap({
     return () => {
       map.remove();
       mapRef.current = null;
+      baseTileLayerRef.current = null;
       zonesLayerRef.current = null;
       incidentsLayerRef.current = null;
       wmsLayerRef.current = null;
       drawControlRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const container = baseTileLayerRef.current?.getContainer();
+    if (!container) return;
+    container.classList.toggle('dark-osm-tiles', theme !== 'light');
+    container.classList.toggle('geo-osm-tiles', theme === 'light');
+  }, [theme]);
 
   useEffect(() => {
     const map = mapRef.current;

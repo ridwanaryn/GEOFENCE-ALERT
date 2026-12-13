@@ -8,6 +8,8 @@ class DemoSimulatorDrawer extends StatefulWidget {
   final ValueChanged<bool> onToggleDemoMode;
   final void Function(double lat, double lng, {bool highLandslide}) onTeleport;
   final ValueChanged<String> onLocaleChange;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeModeChange;
   final LocalStorageService storage;
 
   const DemoSimulatorDrawer({
@@ -17,6 +19,8 @@ class DemoSimulatorDrawer extends StatefulWidget {
     required this.onToggleDemoMode,
     required this.onTeleport,
     required this.onLocaleChange,
+    required this.themeMode,
+    required this.onThemeModeChange,
     required this.storage,
   });
 
@@ -56,6 +60,9 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
   Widget build(BuildContext context) {
     final isId = widget.locale == 'id';
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final effectiveTheme = widget.themeMode == ThemeMode.system
+        ? (Theme.of(context).brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light)
+        : widget.themeMode;
     return Drawer(
       child: AnimatedPadding(
         padding: EdgeInsets.only(bottom: keyboardInset),
@@ -82,6 +89,30 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
                   ],
                   selected: {widget.locale},
                   onSelectionChanged: (s) => widget.onLocaleChange(s.first),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(isId ? 'Tema' : 'Theme'),
+                SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      icon: const Icon(Icons.light_mode, size: 16),
+                      label: Text(isId ? 'Terang' : 'Light'),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      icon: const Icon(Icons.dark_mode, size: 16),
+                      label: Text(isId ? 'Gelap' : 'Dark'),
+                    ),
+                  ],
+                  selected: {effectiveTheme},
+                  onSelectionChanged: (s) => widget.onThemeModeChange(s.first),
                 ),
               ],
             ),

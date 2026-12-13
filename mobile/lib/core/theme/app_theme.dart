@@ -16,7 +16,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+      scaffoldBackgroundColor: const Color(0xFFF4F5F7),
       colorScheme: const ColorScheme.light(
         primary: HazardColors.critical,
         secondary: HazardColors.normal,
@@ -30,11 +30,11 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xFF0B1120),
+      scaffoldBackgroundColor: const Color(0xFF0B111E),
       colorScheme: const ColorScheme.dark(
         primary: HazardColors.critical,
         secondary: HazardColors.normal,
-        surface: Color(0xFF111827),
+        surface: Color(0xFF101727),
       ),
       fontFamily: 'Plus Jakarta Sans',
     );
