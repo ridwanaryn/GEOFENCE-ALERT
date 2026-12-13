@@ -23,11 +23,12 @@ interface HazardMapProps {
   }) => void;
 }
 
-function tierColor(tier: string, alertLevel: number): string {
+function tierColor(tier: string, alertLevel: number, hazardType?: string): string {
+  if (hazardType === 'EARTHQUAKE') return '#7C3AED';
   if (tier === 'CRITICAL' && alertLevel >= 4) return '#DC2626';
-  if (tier === 'CRITICAL') return '#F97316';
-  if (tier === 'ADVISORY') return '#F59E0B';
-  return '#10B981';
+  if (tier === 'CRITICAL') return '#EA580C';
+  if (tier === 'ADVISORY') return '#D97706';
+  return '#059669';
 }
 
 export default function HazardMap({
@@ -60,7 +61,7 @@ export default function HazardMap({
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
-      className: 'dark-osm-tiles',
+      className: 'geo-osm-tiles',
     }).addTo(map);
 
     zonesLayerRef.current = L.layerGroup().addTo(map);
@@ -174,7 +175,7 @@ export default function HazardMap({
     for (const feature of zones) {
       const p = feature.properties;
       if (!p.is_active) continue;
-      const color = tierColor(p.alert_tier, p.alert_level);
+      const color = tierColor(p.alert_tier, p.alert_level, p.hazard_type);
       const isAdvisory = p.alert_tier === 'ADVISORY';
 
       if (feature.geometry.type === 'Polygon') {
@@ -184,7 +185,7 @@ export default function HazardMap({
           weight: isAdvisory ? 2 : 2.5,
           dashArray: isAdvisory ? '6, 6' : undefined,
           fillColor: color,
-          fillOpacity: isAdvisory ? 0.12 : 0.2,
+          fillOpacity: isAdvisory ? 0.16 : 0.24,
         })
           .bindTooltip(`${p.name} (${p.alert_tier})`)
           .on('click', () => onSelectZone(feature))
@@ -196,7 +197,7 @@ export default function HazardMap({
           weight: isAdvisory ? 2 : 2.5,
           dashArray: isAdvisory ? '6, 6' : undefined,
           fillColor: color,
-          fillOpacity: isAdvisory ? 0.12 : 0.2,
+          fillOpacity: isAdvisory ? 0.16 : 0.24,
         })
           .bindTooltip(`${p.name} · ${(p.effective_radius_m / 1000).toFixed(1)} km`)
           .on('click', () => onSelectZone(feature))

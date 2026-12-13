@@ -13,7 +13,7 @@ export default function HomePage() {
   }, [router]);
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-canvas text-slate-400 text-sm">
+    <main className="min-h-screen flex items-center justify-center bg-canvas text-zinc-600 font-medium text-sm">
       Memuat Pusat Kendali BPBD...
     </main>
   );
