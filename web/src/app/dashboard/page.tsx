@@ -277,6 +277,20 @@ export default function DashboardPage() {
             onSelectSos={handleSelectSos}
             onDrawCreated={(shape) => setPendingShape(shape)}
           />
+          {showWms && (
+            <div className="absolute bottom-4 left-4 z-[400] bg-panel/90 border border-accent/50 rounded-lg px-3 py-2 text-xs text-slate-200 flex items-center gap-3 shadow-lg backdrop-blur">
+              <span>
+                WMS Aktif: <span className="font-mono text-accent">PVMBG Jabar_Zonasi</span> (Jawa Barat)
+              </span>
+              <button
+                type="button"
+                onClick={() => setFocusCoords([-6.9, 107.6])}
+                className="px-2 py-0.5 rounded bg-sky-600/30 border border-accent/50 text-accent font-semibold hover:bg-sky-600/50"
+              >
+                {locale === 'id' ? 'Fokus Jawa Barat' : 'Focus West Java'}
+              </button>
+            </div>
+          )}
         </main>
 
         {/* Right Contextual Inspector Drawer */}
