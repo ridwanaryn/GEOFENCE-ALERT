@@ -13,6 +13,7 @@ class LocalStorageService {
   static const _sosProfileKey = 'geofence_sos_profile';
   static const _zonesKey = 'local_hazard_zones_json';
   static const _outboxKey = 'local_outbox_queue_json';
+  static const _activeSosKey = 'local_active_sos_json';
 
   final List<OutboxItem> _outbox = [];
 
@@ -95,6 +96,34 @@ class LocalStorageService {
     );
   }
 
+  Future<void> saveActiveSos(String incidentId, String lastStatus) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _activeSosKey,
+      jsonEncode({'incidentId': incidentId, 'lastStatus': lastStatus}),
+    );
+  }
+
+  Future<Map<String, String>?> getActiveSos() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_activeSosKey);
+    if (raw == null) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final id = decoded['incidentId'] as String?;
+      final status = decoded['lastStatus'] as String?;
+      if (id == null || id.isEmpty) return null;
+      return {'incidentId': id, 'lastStatus': status ?? 'OPEN'};
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearActiveSos() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_activeSosKey);
+  }
+
   Future<List<OutboxItem>> loadOutbox() async {
     if (_outbox.isNotEmpty) return List.unmodifiable(_outbox);
     final prefs = await SharedPreferences.getInstance();
@@ -131,6 +160,34 @@ class LocalStorageService {
               })
           .toList()),
     );
+  }
+
+  Future<void> saveActiveSos(String incidentId, String lastStatus) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _activeSosKey,
+      jsonEncode({'incidentId': incidentId, 'lastStatus': lastStatus}),
+    );
+  }
+
+  Future<Map<String, String>?> getActiveSos() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_activeSosKey);
+    if (raw == null) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final id = decoded['incidentId'] as String?;
+      final status = decoded['lastStatus'] as String?;
+      if (id == null || id.isEmpty) return null;
+      return {'incidentId': id, 'lastStatus': status ?? 'OPEN'};
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearActiveSos() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_activeSosKey);
   }
 
   static List<HazardZone> defaultOfflineZones() {
