@@ -60,7 +60,7 @@ class CriticalTakeoverScreen extends StatelessWidget {
                       border: Border.all(color: Colors.white70),
                     ),
                     child: Text(
-                      'LEVEL ${zone.alertLevel} · SIREN ACTIVE',
+                      t.isId ? 'LEVEL ${zone.alertLevel} · SIRINE AKTIF' : 'LEVEL ${zone.alertLevel} · SIREN ACTIVE',
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
                     ),
                   ),

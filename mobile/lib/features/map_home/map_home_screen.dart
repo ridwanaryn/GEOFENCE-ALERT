@@ -516,7 +516,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                           child: Text(
                             isCritical
                                 ? (_silenceCountdown.isNotEmpty
-                                    ? '⚠️ MASIH DI ZONA BAHAYA · Sirine dijeda $_silenceCountdown'
+                                    ? (t.isId
+                                        ? '⚠️ MASIH DI ZONA BAHAYA · Sirine dijeda $_silenceCountdown'
+                                        : '⚠️ STILL IN DANGER ZONE · Siren paused $_silenceCountdown')
                                     : '⚠️ ${_eval.primaryZone?.name ?? "CRITICAL"}')
                                 : (isAdvisory ? t.advisoryBanner : '🟢 ${t.safeStatusPill}'),
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
@@ -645,8 +647,19 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                 ),
                 child: ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
                   children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).dividerColor,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -686,15 +699,35 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: SizedBox(
-        height: 56,
-        child: FloatingActionButton.extended(
-          heroTag: 'sos_fab',
-          backgroundColor: HazardColors.sosBeacon,
-          foregroundColor: Colors.white,
-          onPressed: () => _openSos(_eval.primaryZone),
-          icon: const Icon(Icons.sos),
-          label: Text(t.isId ? 'KIRIM SOS' : 'SEND SOS', style: const TextStyle(fontWeight: FontWeight.w900)),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          border: Border(
+            top: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: 0.35)),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: SizedBox(
+              height: 54,
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: HazardColors.sosBeacon,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                onPressed: () => _openSos(_eval.primaryZone),
+                icon: const Icon(Icons.sos, size: 26),
+                label: Text(
+                  t.isId ? 'KIRIM SOS DARURAT' : 'SEND EMERGENCY SOS',
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, letterSpacing: 0.4),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

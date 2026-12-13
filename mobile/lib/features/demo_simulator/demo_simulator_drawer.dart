@@ -94,23 +94,23 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
             ),
             const SizedBox(height: 8),
             _ScenarioBtn(
-              label: '🌋 Merapi (3.2 km — Level IV Awas)',
+              label: isId ? '🌋 Merapi (3.2 km — Level IV Awas)' : '🌋 Merapi (3.2 km — Level IV Warning)',
               onTap: () => widget.onTeleport(-7.569, 110.4457),
             ),
             _ScenarioBtn(
-              label: '🌋 Semeru (Aktif VEN Erupsi — 6 km)',
+              label: isId ? '🌋 Semeru (Aktif VEN Erupsi — 6 km)' : '🌋 Semeru (Active VEN Eruption — 6 km)',
               onTap: () => widget.onTeleport(-8.162, 112.92),
             ),
             _ScenarioBtn(
-              label: '📉 Gempa M 6.2 Bantul (20 km)',
+              label: isId ? '📉 Gempa M 6.2 Bantul (20 km)' : '📉 M 6.2 Bantul Earthquake (20 km)',
               onTap: () => widget.onTeleport(-7.82, 110.35),
             ),
             _ScenarioBtn(
-              label: '⛰️ Majalengka (Zona Longsor Tinggi)',
+              label: isId ? '⛰️ Majalengka (Zona Longsor Tinggi)' : '⛰️ Majalengka (High Landslide Zone)',
               onTap: () => widget.onTeleport(-6.836, 108.227, highLandslide: true),
             ),
             _ScenarioBtn(
-              label: '🟢 Lokasi Aman (Bandung · Reset)',
+              label: isId ? '🟢 Lokasi Aman (Bandung · Reset)' : '🟢 Safe Location (Bandung · Reset)',
               onTap: () => widget.onTeleport(-6.9175, 107.6191),
             ),
             const SizedBox(height: 12),
