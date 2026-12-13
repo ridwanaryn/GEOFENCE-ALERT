@@ -294,7 +294,10 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                   wmsOptions: WMSTileLayerOptions(
                     baseUrl: 'https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms?',
                     layers: const ['stakeholder_pvmbg:Jabar_Zonasi'],
+                    version: '1.1.1',
+                    format: 'image/png',
                     transparent: true,
+                    otherParameters: const {'tiled': 'true'},
                   ),
                 ),
               CircleLayer(
@@ -355,7 +358,23 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                       const SizedBox(width: 8),
                       FloatingActionButton.small(
                         heroTag: 'wms_toggle',
-                        onPressed: () => setState(() => _showWms = !_showWms),
+                        onPressed: () {
+                          final next = !_showWms;
+                          setState(() => _showWms = next);
+                          if (next) {
+                            _mapController.move(const LatLng(-6.9, 107.6), 9.5);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  t.isId
+                                      ? 'Layer WMS PVMBG Jabar_Zonasi aktif (fokus Jawa Barat)'
+                                      : 'PVMBG Jabar_Zonasi WMS layer active (West Java)',
+                                ),
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                          }
+                        },
                         child: const Icon(Icons.layers),
                       ),
                       const SizedBox(width: 6),

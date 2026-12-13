@@ -87,9 +87,12 @@ export default function HazardMap({
           layers: 'stakeholder_pvmbg:Jabar_Zonasi',
           format: 'image/png',
           transparent: true,
-          opacity: 0.55,
-        })
+          version: '1.1.1',
+          tiled: true,
+          opacity: 0.65,
+        } as L.WMSOptions)
         .addTo(map);
+      map.flyTo([-6.9, 107.6], 9, { duration: 0.8 });
     } else if (!showWms && wmsLayerRef.current) {
       map.removeLayer(wmsLayerRef.current);
       wmsLayerRef.current = null;
