@@ -43,13 +43,29 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
   }
 
   @override
+  void dispose() {
+    _latCtrl.dispose();
+    _lngCtrl.dispose();
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _bloodCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isId = widget.locale == 'id';
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     return Drawer(
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
+      child: AnimatedPadding(
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        child: SafeArea(
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            children: [
             Text(
               isId ? 'Pengaturan & Simulator Demo' : 'Settings & Demo Simulator',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
@@ -103,6 +119,9 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
                 Expanded(
                   child: TextField(
                     controller: _latCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
+                    textInputAction: TextInputAction.next,
+                    scrollPadding: const EdgeInsets.only(bottom: 100),
                     decoration: const InputDecoration(labelText: 'Lat', border: OutlineInputBorder()),
                   ),
                 ),
@@ -110,6 +129,9 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
                 Expanded(
                   child: TextField(
                     controller: _lngCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(signed: true, decimal: true),
+                    textInputAction: TextInputAction.done,
+                    scrollPadding: const EdgeInsets.only(bottom: 100),
                     decoration: const InputDecoration(labelText: 'Lng', border: OutlineInputBorder()),
                   ),
                 ),
@@ -130,12 +152,29 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            TextField(controller: _nameCtrl, decoration: InputDecoration(labelText: isId ? 'Nama' : 'Name')),
-            TextField(controller: _phoneCtrl, decoration: InputDecoration(labelText: isId ? 'No. HP' : 'Phone')),
-            TextField(controller: _bloodCtrl, decoration: InputDecoration(labelText: isId ? 'Gol. Darah' : 'Blood Type')),
+            TextField(
+              controller: _nameCtrl,
+              textInputAction: TextInputAction.next,
+              scrollPadding: const EdgeInsets.only(bottom: 120),
+              decoration: InputDecoration(labelText: isId ? 'Nama' : 'Name'),
+            ),
+            TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              scrollPadding: const EdgeInsets.only(bottom: 120),
+              decoration: InputDecoration(labelText: isId ? 'No. HP' : 'Phone'),
+            ),
+            TextField(
+              controller: _bloodCtrl,
+              textInputAction: TextInputAction.done,
+              scrollPadding: const EdgeInsets.only(bottom: 120),
+              decoration: InputDecoration(labelText: isId ? 'Gol. Darah' : 'Blood Type'),
+            ),
             const SizedBox(height: 10),
             OutlinedButton(
               onPressed: () async {
+                FocusScope.of(context).unfocus();
                 await widget.storage.saveSosProfile(
                   SosProfile(name: _nameCtrl.text, phone: _phoneCtrl.text, bloodType: _bloodCtrl.text),
                 );
@@ -148,6 +187,7 @@ class _DemoSimulatorDrawerState extends State<DemoSimulatorDrawer> {
               child: Text(isId ? 'Simpan Profil SOS' : 'Save SOS Profile'),
             ),
           ],
+          ),
         ),
       ),
     );

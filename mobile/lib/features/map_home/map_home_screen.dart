@@ -343,6 +343,32 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
     }
   }
 
+  IconData _hazardIcon(HazardType type) {
+    switch (type) {
+      case HazardType.volcano:
+      case HazardType.volcanoVen:
+        return Icons.volcano;
+      case HazardType.earthquake:
+        return Icons.crisis_alert;
+      case HazardType.landslide:
+        return Icons.landslide;
+      case HazardType.custom:
+        return Icons.warning_amber;
+    }
+  }
+
+  String _hazardSubtitle(HazardZone z, double distMeters, bool isId) {
+    final distKm = (distMeters / 1000).toStringAsFixed(1);
+    if (z.hazardType == HazardType.earthquake) {
+      final mag = (z.magnitude ?? z.alertLevel / 10).toStringAsFixed(1);
+      return 'M $mag · $distKm km';
+    }
+    if (z.hazardType == HazardType.landslide) {
+      return '${isId ? "Longsor" : "Landslide"} · $distKm km';
+    }
+    return 'Level ${z.alertLevel} · $distKm km';
+  }
+
   void _openGuidelines(HazardZone? zone) {
     Navigator.push(
       context,
@@ -412,6 +438,9 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
             options: MapOptions(
               initialCenter: LatLng(_currentPos.lat, _currentPos.lng),
               initialZoom: 9.5,
+              interactionOptions: const InteractionOptions(
+                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+              ),
               onLongPress: (_, latLng) {
                 if (_demoMode) {
                   _handlePosition(GeoCoordinate(latLng.latitude, latLng.longitude));
@@ -593,6 +622,16 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
             minChildSize: 0.16,
             maxChildSize: 0.55,
             builder: (_, scrollController) {
+              final sortedZones = _zones
+                  .map(
+                    (z) => (
+                      zone: z,
+                      distMeters: GeofenceEngine.haversineMeters(_currentPos.lat, _currentPos.lng, z.lat, z.lng),
+                    ),
+                  )
+                  .toList()
+                ..sort((a, b) => a.distMeters.compareTo(b.distMeters));
+
               return Container(
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
@@ -601,7 +640,7 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                 ),
                 child: ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -617,17 +656,21 @@ class _MapHomeScreenState extends State<MapHomeScreen> {
                         ),
                       ],
                     ),
-                    ..._zones.map((z) {
-                      final distKm = (GeofenceEngine.haversineMeters(_currentPos.lat, _currentPos.lng, z.lat, z.lng) / 1000)
-                          .toStringAsFixed(1);
+                    ...sortedZones.map((entry) {
+                      final z = entry.zone;
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(
-                          Icons.volcano,
+                          _hazardIcon(z.hazardType),
                           color: z.alertTier == AlertTier.critical ? HazardColors.critical : HazardColors.advisory,
                         ),
-                        title: Text(z.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                        subtitle: Text('Level ${z.alertLevel} · $distKm km'),
+                        title: Text(
+                          z.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                        ),
+                        subtitle: Text(_hazardSubtitle(z, entry.distMeters, t.isId)),
                         onTap: () => _openGuidelines(z),
                       );
                     }),
